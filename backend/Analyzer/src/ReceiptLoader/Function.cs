@@ -13,6 +13,7 @@ using Amazon.Textract.Model;
 using Amazon.Lambda.SNSEvents;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SimpleNotificationService;
+using Amazon.SimpleSystemsManagement;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class.
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -26,6 +27,7 @@ namespace ReceiptLoader
         private readonly IAmazonTextract _textractClient;
         private readonly IAmazonSimpleNotificationService _snsClient;
         private readonly ThumbnailGenerator _thumbnailGenerator;
+        private readonly MongoWriter _mongoWriter;
 
         private const string JOB_STATUS_SUBMITTED = "SUBMITTED";
 
@@ -55,19 +57,21 @@ namespace ReceiptLoader
             _textractClient = new AmazonTextractClient();
             _snsClient = new AmazonSimpleNotificationServiceClient();
             _thumbnailGenerator = new ThumbnailGenerator(_S3Client);
+            _mongoWriter = new MongoWriter(new AmazonSimpleSystemsManagementClient());
         }
 
         /// <summary>
         /// Constructs an instance with a preconfigured S3 client. This can be used for testing the outside of the Lambda environment.
         /// </summary>
         /// <param name="s3Client"></param>
-        public Function(IAmazonS3 s3Client, IAmazonDynamoDB dynamoDBClient, IAmazonTextract textractClient, IAmazonSimpleNotificationService snsClient)
+        public Function(IAmazonS3 s3Client, IAmazonDynamoDB dynamoDBClient, IAmazonTextract textractClient, IAmazonSimpleNotificationService snsClient, MongoWriter mongoWriter = null)
         {
             _S3Client = s3Client;
             _dynamoDBClient = dynamoDBClient;
             _textractClient = textractClient;
             _snsClient = snsClient;
             _thumbnailGenerator = new ThumbnailGenerator(_S3Client);
+            _mongoWriter = mongoWriter;
         }
 
         /// <summary>
@@ -99,6 +103,8 @@ namespace ReceiptLoader
 
                 await LogInitJob(startAnalyzeResult.JobId, userId, s3Event.Object.Key);
 
+                await DualWrite(context, "init job", () => _mongoWriter?.LogInitJobAsync(startAnalyzeResult.JobId, userId, s3Event.Object.Key));
+
                 context.Logger.LogLine($"JobId: {startAnalyzeResult.JobId}, status: {startAnalyzeResult.Status}");
 
                 await _thumbnailGenerator.Generate(s3ObjectResponse, ThumbnailBucketName);
@@ -110,6 +116,26 @@ namespace ReceiptLoader
                 context.Logger.LogLine(e.Message);
                 context.Logger.LogLine(e.StackTrace);
                 throw;
+            }
+        }
+
+        // Best-effort: a Mongo failure is logged but must never fail the analyzer pipeline -
+        // DynamoDB (written just before each call site below) remains the system of record
+        // until the read API also migrates. See backend/Commands' DualWriteReceiptsGateway for
+        // the same pattern.
+        private static async Task DualWrite(ILambdaContext context, string label, Func<Task> action)
+        {
+            try
+            {
+                var task = action();
+                if (task is not null)
+                {
+                    await task;
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogLine($"Mongo dual-write failed ({label}): {ex}");
             }
         }
 
@@ -221,7 +247,12 @@ namespace ReceiptLoader
 
                 await LogFinishJob(message.JobId, userId, s3key, message.Status);
 
+                await DualWrite(context, "finish job", () => _mongoWriter?.LogFinishJobAsync(message.JobId, message.Status));
+
                 await LogRawReceipt(message.JobId, receiptId, userId, response.Blocks);
+
+                await DualWrite(context, "raw receipt", () => _mongoWriter?.LogRawReceiptAsync(
+                    message.JobId, receiptId, userId, System.Text.Json.JsonSerializer.Serialize(response.Blocks)));
 
                 var analyzer = new Analyzer.TextAnalyzer();
                 var result = analyzer.AnalyzeDocument(response.Blocks);
@@ -231,6 +262,9 @@ namespace ReceiptLoader
                 await StoreReceiptItems(result, receiptId, userId, message.JobId,
                     imageInfo,
                     context);
+
+                await DualWrite(context, "receipt items", () => _mongoWriter?.StoreReceiptItemsAsync(
+                    result, receiptId, userId, message.JobId, imageInfo.Path, imageInfo.ThumbnailPath));
 
                 await Notify(userId, receiptId);
             }
