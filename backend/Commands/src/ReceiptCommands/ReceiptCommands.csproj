@@ -11,6 +11,8 @@
     <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="2.4.3" />
     <PackageReference Include="Amazon.Lambda.APIGatewayEvents" Version="2.7.0" />
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="3.7.304.1" />
+    <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="3.7.301" />
+    <PackageReference Include="MongoDB.Driver" Version="2.28.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0-preview.5.24306.7" />
   </ItemGroup>
 </Project>
