@@ -22,8 +22,10 @@ public class ReceiptSummaryDto
     public string Day { get; set; }
     [JsonPropertyName("shop")]
     public string Shop { get; set; }
+    // Non-nullable: matches ReceiptApp.Model.ReceiptSummary.Total exactly, which is a non-nullable
+    // decimal - a JSON null here throws client-side on deserialization (see ReceiptItemDto.VAT/Price).
     [JsonPropertyName("total")]
-    public decimal? Total { get; set; }
+    public decimal Total { get; set; }
     [JsonPropertyName("tags")]
     public IEnumerable<string> Tags { get; set; } = new List<string>();
 }
@@ -82,10 +84,14 @@ public class ReceiptItemDto
 {
     [JsonPropertyName("name")]
     public string Name { get; set; }
+    // Non-nullable: matches ReceiptApp.Model.ReceiptItem.VAT/Price exactly. Deserializing a JSON
+    // null into a non-nullable decimal throws client-side (no server error) - this is exactly
+    // what surfaced live: an item Textract couldn't read a price/vat for had a stored Mongo null,
+    // which flowed straight through to a nullable DTO and broke the receipt detail page.
     [JsonPropertyName("vat")]
-    public decimal? VAT { get; set; }
+    public decimal VAT { get; set; }
     [JsonPropertyName("price")]
-    public decimal? Price { get; set; }
+    public decimal Price { get; set; }
 }
 
 public class JobsResultDto

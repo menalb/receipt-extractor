@@ -129,6 +129,47 @@ public class FunctionTest
     }
 
     [Fact]
+    public async Task GetReceipt_WithNullItemVatOrPrice_DefaultsToZeroRatherThanNull()
+    {
+        // Regression test: a stored Mongo null for an item's vat/price (Textract couldn't read
+        // it) must never reach the client as JSON null - ReceiptApp.Model.ReceiptItem.VAT/Price
+        // are non-nullable decimal, and deserializing null into them throws client-side with no
+        // server-visible error. Surfaced live by a real receipt upload.
+        var request = AuthorizedRequest("user_sub");
+        request.PathParameters = new Dictionary<string, string> { { "receiptid", "r1" } };
+
+        _reader.ReceiptsById["r1"] = new ReceiptDocument
+        {
+            Id = "r1",
+            UserId = "user_sub",
+            Items = new List<ReceiptItemDocument> { new() { Name = "unreadable item", VAT = null, Price = null } }
+        };
+
+        var response = await _functions.GetReceipt(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"vat\":0", response.Body);
+        Assert.Contains("\"price\":0", response.Body);
+        Assert.DoesNotContain("\"vat\":null", response.Body);
+        Assert.DoesNotContain("\"price\":null", response.Body);
+    }
+
+    [Fact]
+    public async Task GetReceipts_WithNullTotal_DefaultsToZeroRatherThanNull()
+    {
+        var request = AuthorizedRequest("user_sub");
+        request.QueryStringParameters = new Dictionary<string, string> { { "from", "2026-01-01" }, { "to", "2026-02-01" } };
+
+        _reader.Receipts.Add(new ReceiptDocument { Id = "r1", UserId = "user_sub", Total = null });
+
+        var response = await _functions.GetReceipts(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"total\":0", response.Body);
+        Assert.DoesNotContain("\"total\":null", response.Body);
+    }
+
+    [Fact]
     public async Task DeleteReceipt_WithValidRequest_CallsReaderWithUserIdAndReceiptId()
     {
         var request = AuthorizedRequest("user_sub");

@@ -62,7 +62,7 @@ public class Functions
                 JobId = r.JobId,
                 Day = r.Day,
                 Shop = r.Shop?.Name,
-                Total = r.Total,
+                Total = r.Total ?? 0,
                 Tags = r.Tags ?? Enumerable.Empty<string>()
             })
         };
@@ -106,8 +106,8 @@ public class Functions
                 Items = (receipt.Items ?? new()).Select(i => new ReceiptItemDto
                 {
                     Name = i.Name,
-                    VAT = i.VAT,
-                    Price = i.Price
+                    VAT = i.VAT ?? 0,
+                    Price = i.Price ?? 0
                 }),
                 Total = receipt.Total,
                 TotalVAT = receipt.TotalVAT
