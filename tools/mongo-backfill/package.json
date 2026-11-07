@@ -1,0 +1,11 @@
+{
+  "name": "mongo-backfill",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One-time (but re-runnable) backfill of DynamoDB receipts-items/receipts-analyzer-jobs into MongoDB Atlas, for the Track B DynamoDB -> MongoDB Atlas migration.",
+  "main": "backfill.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.609.0",
+    "mongodb": "^6.8.0"
+  }
+}
