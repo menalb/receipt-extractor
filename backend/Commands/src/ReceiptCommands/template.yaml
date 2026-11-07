@@ -1,10 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Parameters:
-  ReceiptItemsTableName:
-    Description: Name of the table that contains the receipt items
-    Type: String
-    Default: receipts-items
   MongoConnectionStringParameterName:
     Type: String
     Description: >
@@ -17,7 +13,7 @@ Parameters:
     Default: receipt-extractor
   MongoReceiptsCollectionName:
     Type: String
-    Description: MongoDB Atlas collection name used for the dual-write of receipts (see DualWriteReceiptsGateway)
+    Description: MongoDB Atlas collection name for receipts (see MongoReceiptsGateway)
     Default: receipts
 
 # Globals:
@@ -52,13 +48,10 @@ Resources:
       Timeout: 30
       Environment:
         Variables:
-          RECEIPT_ITEMS_TABLE_NAME: !Ref ReceiptItemsTableName
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ReceiptItemsTableName
         - Statement:
           - Effect: Allow
             Action:
@@ -84,13 +77,10 @@ Resources:
       Timeout: 30
       Environment:
         Variables:
-          RECEIPT_ITEMS_TABLE_NAME: !Ref ReceiptItemsTableName
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ReceiptItemsTableName
         - Statement:
           - Effect: Allow
             Action:

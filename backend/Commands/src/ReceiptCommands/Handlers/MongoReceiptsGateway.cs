@@ -13,10 +13,10 @@ using ReceiptCommand.Model;
 namespace ReceiptCommands.Handlers;
 
 /// <summary>
-/// Writes receipts to MongoDB Atlas. Used behind <see cref="DualWriteReceiptsGateway"/> while
-/// DynamoDB is still the system of record for reads (see app/api/template.yaml, which still
-/// queries DynamoDB directly via VTL) - this gateway is the write side of the migration running
-/// ahead of the read side.
+/// Writes receipts to MongoDB Atlas - the sole system of record now that the read API
+/// (app/api/template.yaml, backed by backend/Queries) also reads from Mongo and the historical
+/// backfill has run. Previously used behind a DualWriteReceiptsGateway alongside a
+/// DynamoDBReceiptsGateway while DynamoDB was still authoritative for reads.
 /// </summary>
 public class MongoReceiptsGateway : ISaveReceiptsGateway
 {
@@ -110,37 +110,4 @@ public class MongoReceiptsGateway : ISaveReceiptsGateway
     private static BsonValue ToBsonString(string value) => value is null ? BsonNull.Value : new BsonString(value);
 
     private static BsonValue ToBsonDecimal(decimal? value) => value.HasValue ? new BsonDecimal128(value.Value) : BsonNull.Value;
-}
-
-/// <summary>
-/// Writes to DynamoDB (still authoritative for reads) and, best-effort, to MongoDB Atlas - the
-/// dual-write step of the DynamoDB -> MongoDB Atlas migration (see [[migration-plan]]). A Mongo
-/// failure is logged but never fails the request: DynamoDB remains the system of record until
-/// the read API (app/api/template.yaml) is also migrated, at which point this drops back down
-/// to a single Mongo-only gateway.
-/// </summary>
-public class DualWriteReceiptsGateway : ISaveReceiptsGateway
-{
-    private readonly DynamoDBReceiptsGateway _primary;
-    private readonly MongoReceiptsGateway _secondary;
-
-    public DualWriteReceiptsGateway(DynamoDBReceiptsGateway primary, MongoReceiptsGateway secondary)
-    {
-        _primary = primary;
-        _secondary = secondary;
-    }
-
-    public async Task SaveAsync(SaveReceiptDetails receiptDetails)
-    {
-        await _primary.SaveAsync(receiptDetails);
-
-        try
-        {
-            await _secondary.SaveAsync(receiptDetails);
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"Mongo dual-write failed for receipt {receiptDetails.Id}: {ex}");
-        }
-    }
 }
