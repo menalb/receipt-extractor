@@ -1,0 +1,190 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Threading.Tasks;
+
+using Xunit;
+using Amazon.Lambda.APIGatewayEvents;
+using Amazon.Lambda.TestUtilities;
+
+using ReceiptQueries;
+using ReceiptQueries.Handlers;
+using ReceiptQueries.Model;
+
+namespace ReceiptQueries.Tests;
+
+public class FunctionTest
+{
+    private readonly FakeReceiptsReader _reader = new();
+    private readonly Functions _functions;
+
+    public FunctionTest()
+    {
+        _functions = new Functions(_reader);
+    }
+
+    private static APIGatewayProxyRequest AuthorizedRequest(string userId = "user_sub") => new()
+    {
+        RequestContext = new APIGatewayProxyRequest.ProxyRequestContext
+        {
+            Authorizer = new APIGatewayCustomAuthorizerContext
+            {
+                Claims = new Dictionary<string, string> { { "sub", userId } }
+            }
+        }
+    };
+
+    [Fact]
+    public async Task GetReceipts_WithNoAuthorizer_ReturnsMethodNotAllowed()
+    {
+        var response = await _functions.GetReceipts(new APIGatewayProxyRequest(), new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipts_WithMissingFromOrTo_ReturnsBadRequest()
+    {
+        var request = AuthorizedRequest();
+
+        var response = await _functions.GetReceipts(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipts_WithValidRequest_ReturnsMappedSummaries()
+    {
+        var request = AuthorizedRequest("user_sub");
+        request.QueryStringParameters = new Dictionary<string, string> { { "from", "2026-01-01" }, { "to", "2026-02-01" } };
+
+        _reader.Receipts.Add(new ReceiptDocument
+        {
+            Id = "r1",
+            UserId = "user_sub",
+            JobId = "j1",
+            Day = "2026-01-15",
+            Shop = new ShopDocument { Name = "Test Shop" },
+            Total = 12.34M,
+            Tags = new List<string> { "bar" }
+        });
+
+        var response = await _functions.GetReceipts(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"id\":\"r1\"", response.Body);
+        Assert.Contains("\"shop\":\"Test Shop\"", response.Body);
+        Assert.Contains("\"job_id\":\"j1\"", response.Body);
+        Assert.Equal("user_sub", _reader.LastReceiptsQueryUserId);
+    }
+
+    [Fact]
+    public async Task GetReceipt_WithoutReceiptId_ReturnsMethodNotAllowed()
+    {
+        var response = await _functions.GetReceipt(AuthorizedRequest(), new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipt_WhenNotFound_ReturnsNotFound()
+    {
+        var request = AuthorizedRequest();
+        request.PathParameters = new Dictionary<string, string> { { "receiptid", "missing" } };
+
+        var response = await _functions.GetReceipt(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipt_WhenFound_ReturnsFullDetailsIncludingJobIdAndTotalVatAndPhone()
+    {
+        // Regression test: the VTL response this replaces never included job_id/total_vat at
+        // all, and sent the shop phone under "phone_number" instead of "phone" - so none of
+        // these three ever reached the client. All three must be present now.
+        var request = AuthorizedRequest("user_sub");
+        request.PathParameters = new Dictionary<string, string> { { "receiptid", "r1" } };
+
+        _reader.ReceiptsById["r1"] = new ReceiptDocument
+        {
+            Id = "r1",
+            UserId = "user_sub",
+            JobId = "j1",
+            Day = "2026-01-15",
+            Notes = "some notes",
+            Tags = new List<string> { "bar" },
+            Shop = new ShopDocument { Name = "Test Shop", Phone = "555-1234" },
+            Items = new List<ReceiptItemDocument> { new() { Name = "Item 1", VAT = 0.1M, Price = 5M } },
+            Total = 5M,
+            TotalVAT = 0.1M
+        };
+
+        var response = await _functions.GetReceipt(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"job_id\":\"j1\"", response.Body);
+        Assert.Contains("\"total_vat\":0.1", response.Body);
+        Assert.Contains("\"phone\":\"555-1234\"", response.Body);
+    }
+
+    [Fact]
+    public async Task DeleteReceipt_WithValidRequest_CallsReaderWithUserIdAndReceiptId()
+    {
+        var request = AuthorizedRequest("user_sub");
+        request.PathParameters = new Dictionary<string, string> { { "receiptid", "r1" } };
+
+        var response = await _functions.DeleteReceipt(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(("user_sub", "r1"), _reader.LastDeleteCall);
+    }
+
+    [Fact]
+    public async Task GetJobs_WithValidRequest_ReturnsMappedJobs()
+    {
+        var request = AuthorizedRequest("user_sub");
+        _reader.Jobs.Add(new JobDocument
+        {
+            Id = "j1",
+            UserId = "user_sub",
+            FilePath = "user_sub/file.jpeg",
+            JobStatus = "SUCCEEDED",
+            SubmissionTime = "2026-01-01T00:00:00Z",
+            CompletedTime = "2026-01-01T00:01:00Z"
+        });
+
+        var response = await _functions.GetJobs(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"job_id\":\"j1\"", response.Body);
+        Assert.Contains("\"status\":\"SUCCEEDED\"", response.Body);
+    }
+
+    private class FakeReceiptsReader : IReceiptsReader
+    {
+        public List<ReceiptDocument> Receipts { get; } = new();
+        public Dictionary<string, ReceiptDocument> ReceiptsById { get; } = new();
+        public List<JobDocument> Jobs { get; } = new();
+        public string LastReceiptsQueryUserId { get; private set; }
+        public (string UserId, string ReceiptId) LastDeleteCall { get; private set; }
+
+        public Task<IEnumerable<ReceiptDocument>> GetReceiptsAsync(string userId, string dayFrom, string dayExclusiveUpperBound)
+        {
+            LastReceiptsQueryUserId = userId;
+            return Task.FromResult(Receipts.Where(r => r.UserId == userId).AsEnumerable());
+        }
+
+        public Task<ReceiptDocument> GetReceiptAsync(string userId, string receiptId) =>
+            Task.FromResult(ReceiptsById.TryGetValue(receiptId, out var r) && r.UserId == userId ? r : null);
+
+        public Task<bool> DeleteReceiptAsync(string userId, string receiptId)
+        {
+            LastDeleteCall = (userId, receiptId);
+            return Task.FromResult(true);
+        }
+
+        public Task<IEnumerable<JobDocument>> GetJobsAsync(string userId) =>
+            Task.FromResult(Jobs.Where(j => j.UserId == userId).AsEnumerable());
+    }
+}

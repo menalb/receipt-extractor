@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Read side of the DynamoDB -> MongoDB Atlas migration: replaces the VTL-direct-to-DynamoDB
+  integrations in app/api/template.yaml for GET /receipts, GET/DELETE /receipts/receipt/{id} and
+  GET /jobs with real Lambda code reading from Mongo. Invoked directly by app/api's own IAM role
+  (AWS_PROXY), same pattern as the Commands stack - this stack defines no API Gateway of its own.
+
+Parameters:
+  MongoConnectionStringParameterName:
+    Type: String
+    Description: >
+      Name (path) of the SSM SecureString parameter holding the MongoDB Atlas connection string.
+      Not the secret itself - the actual value is set out-of-band via Parameter Store, never committed here.
+    Default: /receipt-extractor/mongo/connection-string
+  MongoDatabaseName:
+    Type: String
+    Description: MongoDB Atlas database name
+    Default: receipt-extractor
+  MongoReceiptsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name for receipts (same one backend/Commands and backend/Analyzer dual-write to)
+    Default: receipts
+  MongoJobsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name for analyzer jobs (same one backend/Analyzer dual-writes to)
+    Default: jobs
+
+Globals:
+  Function:
+    Runtime: dotnet8
+    MemorySize: 256
+    Timeout: 30
+    CodeUri: ""
+    Environment:
+      Variables:
+        MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
+        MONGO_DATABASE_NAME: !Ref MongoDatabaseName
+        MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
+        MONGO_JOBS_COLLECTION_NAME: !Ref MongoJobsCollectionName
+
+Resources:
+  GetReceiptsApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::GetReceipts"
+      Description: GET /receipts?from&to
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+  GetReceiptApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::GetReceipt"
+      Description: GET /receipts/receipt/{receiptid}
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+  DeleteReceiptApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::DeleteReceipt"
+      Description: DELETE /receipts/receipt/{receiptid}
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+  GetJobsApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::GetJobs"
+      Description: GET /jobs
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+Outputs:
+  GetReceiptsApiFunctionArn:
+    Value: !GetAtt GetReceiptsApiFunction.Arn
+  GetReceiptApiFunctionArn:
+    Value: !GetAtt GetReceiptApiFunction.Arn
+  DeleteReceiptApiFunctionArn:
+    Value: !GetAtt DeleteReceiptApiFunction.Arn
+  GetJobsApiFunctionArn:
+    Value: !GetAtt GetJobsApiFunction.Arn
