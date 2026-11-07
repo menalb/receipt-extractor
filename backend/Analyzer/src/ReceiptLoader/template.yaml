@@ -66,7 +66,6 @@ Resources:
       Timeout: 30
       Environment:
         Variables:
-          JOBS_TABLE_NAME: !Ref JobsTableName
           START_ANALYZE_ROLE_ARN:
             Fn::GetAtt:
               - TextractAnalyzeRole
@@ -110,9 +109,6 @@ Resources:
       Timeout: 600
       Environment:
         Variables:
-          JOBS_TABLE_NAME: !Ref JobsTableName
-          RECEIPT_ITEMS_TABLE_NAME: !Ref ReceiptItemsTableName
-          RECEIPT_RAW_ITEMS_TABLE_NAME: !Ref ReceiptRawItemsTableName
           ANALYZE_NOTIFICATION_TOPIC_ARN: !Ref AnalyzeNotiticationTopicArn
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
@@ -278,31 +274,6 @@ Resources:
                   - !Sub arn:aws:s3:::${ReceiptsBucketName}/*
                   - !Sub arn:aws:s3:::${ReceiptsThumbnailBucketName}
                   - !Sub arn:aws:s3:::${ReceiptsThumbnailBucketName}/*
-              - Effect: Allow
-                Action:
-                  - dynamodb:*
-                Resource:
-                  - !Join
-                    - ""
-                    - - "arn:aws:dynamodb:"
-                      - !Ref "AWS::Region"
-                      - ":"
-                      - !Ref "AWS::AccountId"
-                      - !Sub ":table/${JobsTableName}"
-                  - !Join
-                    - ""
-                    - - "arn:aws:dynamodb:"
-                      - !Ref "AWS::Region"
-                      - ":"
-                      - !Ref "AWS::AccountId"
-                      - !Sub ":table/${DynamoReceiptItemsTable}"
-                  - !Join
-                    - ""
-                    - - "arn:aws:dynamodb:"
-                      - !Ref "AWS::Region"
-                      - ":"
-                      - !Ref "AWS::AccountId"
-                      - !Sub ":table/${DynamoReceiptRawItemsTable}"
               - Effect: Allow
                 Action:
                   - textract:DetectDocumentText

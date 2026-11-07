@@ -11,7 +11,6 @@
     <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="2.4.3" />
     <PackageReference Include="Amazon.Lambda.S3Events" Version="3.1.0" />
     <PackageReference Include="AWSSDK.S3" Version="3.7.309.11" />
-    <PackageReference Include="AWSSDK.DynamoDBv2" Version="3.7.304.1" />
     <PackageReference Include="AWSSDK.SimpleNotificationService" Version="3.7.301.60" />
     <PackageReference Include="AWSSDK.Textract" Version="3.7.300.111" />
     <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="3.7.301" />

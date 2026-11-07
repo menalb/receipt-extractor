@@ -11,11 +11,9 @@ using MongoDB.Driver;
 namespace ReceiptLoader
 {
     /// <summary>
-    /// Best-effort dual-write to MongoDB Atlas, called alongside (never instead of) the existing
-    /// DynamoDB writes in Function.cs while DynamoDB is still the system of record (see
-    /// backend/Commands' DualWriteReceiptsGateway for the same pattern on the Commands stack).
-    /// Every method here is meant to be wrapped in try/catch at the call site - a Mongo failure
-    /// must never fail the analyzer pipeline.
+    /// Writes to MongoDB Atlas - the sole system of record now that the read API also reads from
+    /// Mongo and the historical backfill has run. Previously used as a best-effort dual-write
+    /// alongside DynamoDB while DynamoDB was still authoritative.
     /// </summary>
     public class MongoWriter
     {
@@ -150,11 +148,11 @@ namespace ReceiptLoader
                 ["items"] = new BsonArray((items?.Items ?? Enumerable.Empty<Analyzer.Item>()).Select(item => new BsonDocument
                 {
                     ["name"] = ToBsonString(item.Name),
-                    ["vat"] = ToBsonDecimal(item.VAT),
-                    ["price"] = ToBsonDecimal(item.Price)
+                    ["vat"] = ToBsonDecimalDefaultZero(item.VAT),
+                    ["price"] = ToBsonDecimalDefaultZero(item.Price)
                 })),
-                ["total"] = ToBsonDecimal(items?.Total),
-                ["total_vat"] = ToBsonDecimal(items?.TotalVAT),
+                ["total"] = ToBsonDecimalDefaultZero(items?.Total),
+                ["total_vat"] = ToBsonDecimalDefaultZero(items?.TotalVAT),
                 ["image"] = new BsonDocument
                 {
                     ["path"] = ToBsonString(imagePath),
@@ -173,6 +171,10 @@ namespace ReceiptLoader
 
         private static BsonValue ToBsonString(string value) => value is null ? BsonNull.Value : new BsonString(value);
 
-        private static BsonValue ToBsonDecimal(decimal? value) => value.HasValue ? new BsonDecimal128(value.Value) : BsonNull.Value;
+        // Defaults to 0 rather than null: matches the original DynamoDB write's convention
+        // (StoreReceiptItems always wrote "0" for a missing total/total_vat/item vat/price, never
+        // null) and, more importantly, the client's ReceiptItem.VAT/Price are non-nullable decimal
+        // - a stored null serializes to JSON null, which throws client-side on deserialization.
+        private static BsonValue ToBsonDecimalDefaultZero(decimal? value) => new BsonDecimal128(value ?? 0);
     }
 }
