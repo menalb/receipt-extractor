@@ -8,7 +8,7 @@
   "profile": "",
   "region": "",
   "configuration": "Release",
-  "function-runtime": "dotnet8",
+  "function-runtime": "dotnet10",
   "s3-prefix": "ReceiptQueries/",
   "template": "template.yaml",
   "template-parameters": ""

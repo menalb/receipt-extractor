@@ -37,7 +37,7 @@ Resources:
     Properties:
       CodeUri: ""
       Handler: "ReceiptApp.Images.Functions::ReceiptApp.Images.Functions.Functions::GetForUpload"
-      Runtime: dotnet8
+      Runtime: dotnet10
       MemorySize: 256
       Environment:
         Variables:
@@ -63,7 +63,7 @@ Resources:
     Properties:
         CodeUri: ""
         Handler: "ReceiptApp.Images.Functions::ReceiptApp.Images.Functions.Functions::GetImage"
-        Runtime: dotnet8
+        Runtime: dotnet10
         MemorySize: 256
         Timeout: 30
         Environment:

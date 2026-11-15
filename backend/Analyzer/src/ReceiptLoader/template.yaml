@@ -59,7 +59,7 @@ Resources:
     Type: "AWS::Serverless::Function"
     Properties:
       Handler: "ReceiptLoader::ReceiptLoader.Function::FunctionHandler"
-      Runtime: dotnet8
+      Runtime: dotnet10
       CodeUri: ""
       Description: Loads the receipt from the bucket
       MemorySize: 256
@@ -102,7 +102,7 @@ Resources:
     Type: "AWS::Serverless::Function"
     Properties:
       Handler: "ReceiptLoader::ReceiptLoader.Function::SNSFunctionHandler"
-      Runtime: dotnet8
+      Runtime: dotnet10
       CodeUri: ""
       Description: Handle Analyze result
       MemorySize: 512
