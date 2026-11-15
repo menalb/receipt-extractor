@@ -2,7 +2,9 @@
 using Amazon.S3;
 using Amazon.S3.Model;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Processing;
 using System;
 using System.IO;
@@ -19,11 +21,31 @@ namespace ReceiptLoader
             _S3Client = s3Client;
         }
 
+        // Decode only JPEG/PNG and skip metadata (EXIF/ICC/XMP). ImageSharp 3.1.x has unpatched advisories in
+        // TIFF decoding/encoding and ICC profile parsing (fixed only in 3.2.0+, which needs a commercial licence
+        // key to build); restricting formats and skipping metadata keeps those code paths unreachable from an upload.
+        private static readonly DecoderOptions SafeDecoderOptions = new()
+        {
+            Configuration = new Configuration(new JpegConfigurationModule(), new PngConfigurationModule()),
+            SkipMetadata = true
+        };
+
         public async Task Generate(GetObjectResponse s3Object, string destinationBucketName)
         {
             using (var s3ObjectStream = s3Object.ResponseStream)
             {
-                var thumbnail = BuildThumbnail(s3ObjectStream);
+                Stream thumbnail;
+                try
+                {
+                    thumbnail = BuildThumbnail(s3ObjectStream);
+                }
+                catch (UnknownImageFormatException)
+                {
+                    // Don't fail the invocation: Textract has already been started for this upload, and a
+                    // throw here makes S3's async retries start duplicate analysis jobs.
+                    LambdaLogger.Log($"----> Thumbnail skipped, not a JPEG/PNG: {s3Object.Key}");
+                    return;
+                }
                 await StoreThumbnail(destinationBucketName, s3Object.Key, thumbnail);
             }
         }
@@ -32,7 +54,7 @@ namespace ReceiptLoader
         {
             var imageStream = new MemoryStream();
 
-            using var image = Image.Load(s3ObjectStream);
+            using var image = Image.Load(SafeDecoderOptions, s3ObjectStream);
             // Create B&W thumbnail
             image.Mutate(ctx => ctx.Grayscale().Resize(200, 200));
             image.Save(imageStream, new JpegEncoder());
