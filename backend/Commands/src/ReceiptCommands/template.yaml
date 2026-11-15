@@ -1,10 +1,20 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Parameters:
-  ReceiptItemsTableName:
-    Description: Name of the table that contains the receipt items
+  MongoConnectionStringParameterName:
     Type: String
-    Default: receipts-items
+    Description: >
+      Name (path) of the SSM SecureString parameter holding the MongoDB Atlas connection string.
+      Not the secret itself - the actual value is set out-of-band via Parameter Store, never committed here.
+    Default: /receipt-extractor/mongo/connection-string
+  MongoDatabaseName:
+    Type: String
+    Description: MongoDB Atlas database name
+    Default: receipt-extractor
+  MongoReceiptsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name for receipts (see MongoReceiptsGateway)
+    Default: receipts
 
 # Globals:
 #   Function:
@@ -38,11 +48,17 @@ Resources:
       Timeout: 30
       Environment:
         Variables:
-          RECEIPT_ITEMS_TABLE_NAME: !Ref ReceiptItemsTableName
-      Policies:        
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ReceiptItemsTableName
-      
+          MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
+          MONGO_DATABASE_NAME: !Ref MongoDatabaseName
+          MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
       Events:
         UpdateReceipt:
           Type: Api # More info about API Event Source: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#api
@@ -59,10 +75,19 @@ Resources:
       Runtime: dotnet8
       MemorySize: 256
       Timeout: 30
-      Policies:        
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ReceiptItemsTableName
-      
+      Environment:
+        Variables:
+          MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
+          MONGO_DATABASE_NAME: !Ref MongoDatabaseName
+          MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
       Events:
         RegisterReceipt:
           Type: Api # More info about API Event Source: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#api

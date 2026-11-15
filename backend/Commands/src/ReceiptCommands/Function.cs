@@ -2,7 +2,7 @@ using System.Threading.Tasks;
 
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
-using Amazon.DynamoDBv2;
+using Amazon.SimpleSystemsManagement;
 using ReceiptCommand.Model;
 using ReceiptCommands.Handlers;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +15,6 @@ namespace ReceiptCommands;
 
 public class Functions
 {
-    private readonly IReceiptIdGenerator _receiptIdGenerator = new ReceiptIdGenerator();
     private readonly ServiceProvider _serviceProvider;
 
     /// <summary>
@@ -154,8 +153,13 @@ public class Functions
     {
         var serviceCollection = new ServiceCollection();
 
-        serviceCollection.AddScoped<IAmazonDynamoDB, AmazonDynamoDBClient>();
-        serviceCollection.AddScoped<ISaveReceiptsGateway, DynamoDBReceiptsGateway>();
+        serviceCollection.AddScoped<IAmazonSimpleSystemsManagement, AmazonSimpleSystemsManagementClient>();
+        // DynamoDB dual-write retired now that the read API (app/api/template.yaml) reads from
+        // Mongo too (see backend/Queries) and the historical backfill has run - Mongo is now the
+        // sole system of record for receipts. See DualWriteReceiptsGateway/DynamoDBReceiptsGateway
+        // for the now-unused prior step of this migration.
+        serviceCollection.AddScoped<ISaveReceiptsGateway, MongoReceiptsGateway>();
+        serviceCollection.AddScoped<IReceiptIdGenerator>(ctx => new ReceiptIdGenerator());
 
         serviceCollection.AddScoped<ICommandHandler<RegisterReceiptCommand, ReceiptId>, RegisterReceiptCommandHandler>();
 
