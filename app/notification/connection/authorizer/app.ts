@@ -15,7 +15,9 @@ const UserPoolId = process.env.USER_POOL_ID;
 const AppClientId = process.env.APP_CLIENT_ID;
 
 export const lambdaHandler: APIGatewayRequestAuthorizerHandler = async (event, context) => {
-    console.log(event);
+    // Never log the event, the token or its payload: the event carries the id_token in its
+    // query string (?idToken=), and a logged token can be replayed until it expires.
+    console.log("Authorizing", event.methodArn);
 
     try {
         const verifier = CognitoJwtVerifier.create({
@@ -25,9 +27,8 @@ export const lambdaHandler: APIGatewayRequestAuthorizerHandler = async (event, c
         });
 
         const encodedToken = event.queryStringParameters!.idToken!;
-        console.log("token:", encodedToken);
         const payload = await verifier.verify(encodedToken);
-        console.log("Token is valid. Payload:", payload);
+        console.log("Token is valid for sub:", payload.sub);
 
         return allowPolicy(event.methodArn, payload);
     } catch (error) {

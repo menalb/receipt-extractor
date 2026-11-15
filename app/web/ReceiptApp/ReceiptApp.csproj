@@ -21,6 +21,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.15" />
     <PackageReference Include="EPPlus" Version="6.1.2" />
+    <!-- Pinned: EPPlus 6.x pulls in System.Security.Cryptography.Pkcs 7.0.0 (GHSA-555c-2p6r-68mm) -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     
   </ItemGroup>
 
