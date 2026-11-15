@@ -1,0 +1,311 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: "AWS::Serverless-2016-10-31"
+Description: Template that creates a S3 bucket and a Lambda function that will be invoked when new objects are upload to the bucket.
+Parameters:
+  ReceiptsBucketName:
+    Type: String
+    Description: Name of the bucket that contains the receipts to analyze
+    MinLength: "0"
+  ReceiptsThumbnailBucketName:
+    Type: String
+    Description: Name of the bucket that contains the receipts thumbnails
+    MinLength: "3"
+  JobsTableName:
+    Description: Name of the table that contains the execution analysis jobs
+    Type: String
+  ReceiptRawItemsTableName:
+    Description: Name of the table that contains the raw receipt blocks
+    Type: String
+  ReceiptItemsTableName:
+    Description: Name of the table that contains the receipt items
+    Type: String
+  StartAnalyzeTopicName:
+    Description: Name of the topic to notify start analyze
+    Type: String
+  AnalyzeNotiticationTopicArn:
+    Type: String
+    Description: Name of the topic of the notification
+    MinLength: "0"
+  MongoConnectionStringParameterName:
+    Type: String
+    Description: >
+      Name (path) of the SSM SecureString parameter holding the MongoDB Atlas connection string.
+      Not the secret itself - the actual value is set out-of-band via Parameter Store, never committed here.
+    Default: /receipt-extractor/mongo/connection-string
+  MongoDatabaseName:
+    Type: String
+    Description: MongoDB Atlas database name
+    Default: receipt-extractor
+  MongoJobsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name used for the dual-write of analyzer jobs (mirrors JobsTableName)
+    Default: jobs
+  MongoRawItemsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name used for the dual-write of raw Textract blocks (mirrors ReceiptRawItemsTableName)
+    Default: receipts-raw
+  MongoReceiptsCollectionName:
+    Type: String
+    Description: MongoDB Atlas collection name used for the dual-write of receipt items (mirrors ReceiptItemsTableName, same collection the Commands stack dual-writes to)
+    Default: receipts
+
+Resources:
+  SNSReceiptLoader:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Ref StartAnalyzeTopicName
+
+  ReceiptLoaderFunction:
+    Type: "AWS::Serverless::Function"
+    Properties:
+      Handler: "ReceiptLoader::ReceiptLoader.Function::FunctionHandler"
+      Runtime: dotnet8
+      CodeUri: ""
+      Description: Loads the receipt from the bucket
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          START_ANALYZE_ROLE_ARN:
+            Fn::GetAtt:
+              - TextractAnalyzeRole
+              - Arn
+          START_ANALYZE_NOTIFICATION_TOPIC_ARN: !Ref SNSReceiptLoader
+          THUMBNAIL_BUCKET_NAME: !Ref ReceiptsThumbnailBucketName
+          MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
+          MONGO_DATABASE_NAME: !Ref MongoDatabaseName
+          MONGO_JOBS_COLLECTION_NAME: !Ref MongoJobsCollectionName
+          MONGO_RAW_ITEMS_COLLECTION_NAME: !Ref MongoRawItemsCollectionName
+          MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
+      # Policies:
+      #   - S3ReadPolicy:
+      #       BucketName: !Ref ReceiptsBucketName
+      #   - DynamoDBCrudPolicy:
+      #       TableName: !Ref JobsTableName
+      Role: !GetAtt
+        - TextractAnalyzeRole
+        - Arn
+      Events:
+        S3Event:
+          Type: S3
+          Properties:
+            Bucket: !Ref Bucket
+            Events:
+              - "s3:ObjectCreated:*"
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: suffix
+                    Value: .jpeg
+
+  ReceiptAnalyzerFunction:
+    Type: "AWS::Serverless::Function"
+    Properties:
+      Handler: "ReceiptLoader::ReceiptLoader.Function::SNSFunctionHandler"
+      Runtime: dotnet8
+      CodeUri: ""
+      Description: Handle Analyze result
+      MemorySize: 512
+      Timeout: 600
+      Environment:
+        Variables:
+          ANALYZE_NOTIFICATION_TOPIC_ARN: !Ref AnalyzeNotiticationTopicArn
+          MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
+          MONGO_DATABASE_NAME: !Ref MongoDatabaseName
+          MONGO_JOBS_COLLECTION_NAME: !Ref MongoJobsCollectionName
+          MONGO_RAW_ITEMS_COLLECTION_NAME: !Ref MongoRawItemsCollectionName
+          MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
+      Role: !GetAtt
+        - TextractAnalyzeRole
+        - Arn
+
+  Bucket:
+    Type: "AWS::S3::Bucket"
+    Properties:
+      BucketName: !Ref ReceiptsBucketName
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - GET
+              - PUT
+              - HEAD
+            AllowedOrigins:
+              - "*"
+  
+  BucketThumbnail:
+    Type: "AWS::S3::Bucket"
+    Properties:
+      BucketName: !Ref ReceiptsThumbnailBucketName
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - GET
+              - PUT
+              - HEAD
+            AllowedOrigins:
+              - "*"
+
+  Subscription:
+    Type: "AWS::SNS::Subscription"
+    Properties:
+      Endpoint: !GetAtt
+        - ReceiptAnalyzerFunction
+        - Arn
+      Protocol: lambda
+      TopicArn: !Ref SNSReceiptLoader
+
+  DynamoReceiptLoaderTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: "user_id"
+          AttributeType: "S"
+        - AttributeName: "file_path"
+          AttributeType: "S"  
+        - AttributeName: "job_id"
+          AttributeType: "S"
+      ProvisionedThroughput:
+        ReadCapacityUnits: 10
+        WriteCapacityUnits: 5
+      KeySchema:
+        - AttributeName: "user_id"
+          KeyType: "HASH"
+        - AttributeName: "job_id"
+          KeyType: "RANGE"
+      GlobalSecondaryIndexes:
+        - IndexName: "filePathIndex"
+          KeySchema:
+            - AttributeName: "file_path"
+              KeyType: "HASH"
+          Projection:
+            ProjectionType: "KEYS_ONLY"
+          ProvisionedThroughput:
+            ReadCapacityUnits: 10
+            WriteCapacityUnits: 5
+      TableName: !Ref JobsTableName
+
+  DynamoReceiptRawItemsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: "user_id"
+          AttributeType: "S"
+        - AttributeName: "receipt_id"
+          AttributeType: "S"                
+      ProvisionedThroughput:
+        ReadCapacityUnits: 10
+        WriteCapacityUnits: 5
+      KeySchema:
+        - AttributeName: "user_id"
+          KeyType: "HASH"
+        - AttributeName: "receipt_id"
+          KeyType: "RANGE"
+      TableName: !Ref ReceiptRawItemsTableName
+
+  DynamoReceiptItemsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: "user_id"
+          AttributeType: "S"
+        - AttributeName: "receipt_id"
+          AttributeType: "S"
+        - AttributeName: "day"
+          AttributeType: "S"
+      ProvisionedThroughput:
+        ReadCapacityUnits: 10
+        WriteCapacityUnits: 5
+      KeySchema:
+        - AttributeName: "user_id"
+          KeyType: "HASH"
+        - AttributeName: "receipt_id"
+          KeyType: "RANGE"
+      GlobalSecondaryIndexes:
+        - IndexName: "daysIndex"
+          KeySchema:
+            - AttributeName: "day"
+              KeyType: "HASH"
+          Projection:
+            ProjectionType: "KEYS_ONLY"
+          ProvisionedThroughput:
+            ReadCapacityUnits: 10
+            WriteCapacityUnits: 5
+      TableName: !Ref ReceiptItemsTableName
+
+  SNSInvokeLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReceiptAnalyzerFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref SNSReceiptLoader
+
+  TextractAnalyzeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+                - textract.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: PolicyForRole
+          PolicyDocument:
+            Version: 2012-10-17
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutBucketNotification
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub arn:aws:s3:::${ReceiptsBucketName}
+                  - !Sub arn:aws:s3:::${ReceiptsBucketName}/*
+                  - !Sub arn:aws:s3:::${ReceiptsThumbnailBucketName}
+                  - !Sub arn:aws:s3:::${ReceiptsThumbnailBucketName}/*
+              - Effect: Allow
+                Action:
+                  - textract:DetectDocumentText
+                  - textract:StartDocumentTextDetection
+                  - textract:StartDocumentAnalysis
+                  - textract:AnalyzeDocument
+                  - textract:GetDocumentTextDetection
+                  - textract:GetDocumentAnalysis
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - comprehend:DetectSentiment
+                  - comprehend:DetectKeyPhrases
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - iam:PassRole
+                Resource: "arn:aws:iam::843953184916:role/TextractLambdaRole"
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                  - sns:Subscribe
+                Resource:
+                  - !Ref SNSReceiptLoader
+                  - !Ref AnalyzeNotiticationTopicArn
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                Resource:
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+Outputs:
+  Bucket:
+    Value: !Ref Bucket
+    Description: Bucket that will invoke the lambda function when new objects are created.
