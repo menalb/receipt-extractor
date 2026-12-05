@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { currentMonth, shiftMonth } from '@/lib/receipts'
 import { details, summary } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 import { API, server } from '@/test/server'
@@ -57,6 +58,27 @@ describe('ReceiptsPage', () => {
     await waitFor(() =>
       expect(requests.at(-1)?.search).toBe('?from=2026-02-01&to=2026-03-01'),
     )
+  })
+
+  it('steps back a month, and forward past the current month to the last 30 days', async () => {
+    mockApi()
+    const user = userEvent.setup()
+    const { router } = render(`/receipts?month=${currentMonth()}`)
+    await screen.findByText('Coop')
+
+    await user.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(router.state.location.search).toBe(`?month=${shiftMonth(currentMonth(), -1)}`)
+    await user.click(screen.getByRole('button', { name: 'Next month' }))
+    await user.click(screen.getByRole('button', { name: 'Next month' }))
+    expect(router.state.location.search).toBe('')
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
+  })
+
+  it('says so when the period has no receipts', async () => {
+    server.use(http.get(`${API}/receipts`, () => HttpResponse.json({ receipts: [] })))
+    render()
+    expect(await screen.findByText('No receipts in the last 30 days')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search receipts')).not.toBeInTheDocument()
   })
 
   it('filters by search text', async () => {

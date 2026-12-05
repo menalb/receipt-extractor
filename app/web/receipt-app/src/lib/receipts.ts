@@ -24,12 +24,28 @@ export function monthRange(month: string): DayRange {
   return { from: toDay(first), to: toDay(addMonths(first, 1)) }
 }
 
+/** The current calendar month ("yyyy-MM"). */
+export const currentMonth = (today: Date = new Date()) => format(today, MONTH_FORMAT)
+
+/** The month `delta` months before/after `month` ("yyyy-MM"). */
+export const shiftMonth = (month: string, delta: number) =>
+  format(addMonths(parse(month, MONTH_FORMAT, new Date()), delta), MONTH_FORMAT)
+
+/** e.g. "December 2026". */
+export const monthLabel = (month: string) => format(parse(month, MONTH_FORMAT, new Date()), 'MMMM yyyy')
+
 export const round2 = (n: number) => Math.round(n * 100) / 100
 
 const moneyFormat = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' })
 export const formatMoney = (n: number | null | undefined) => moneyFormat.format(n ?? 0)
 
 export const formatDay = (day: string) => parseDay(day).toLocaleDateString()
+
+/** e.g. "Thu 5 Nov" - the date on a list row. */
+export const formatShortDay = (day: string) => format(parseDay(day), 'EEE d MMM')
+
+export const sumTotals = (receipts: Pick<ReceiptSummary, 'total'>[]) =>
+  round2(receipts.reduce((sum, r) => sum + r.total, 0))
 
 /** Free-text search over shop, date, tags and total; optionally restricted to one day. */
 export function filterReceipts(receipts: ReceiptSummary[], search: string, selectedDay: string | null) {

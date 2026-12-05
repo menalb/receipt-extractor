@@ -2,21 +2,32 @@ import { describe, expect, it } from 'vitest'
 import { summary } from '@/test/fixtures'
 import {
   addTag,
+  currentMonth,
   dailyTotals,
   filterReceipts,
   groupByMonth,
   itemsTotal,
   kindOf,
   lastThirtyDays,
+  monthLabel,
   monthRange,
   parseTags,
+  shiftMonth,
   sortNewestFirst,
+  sumTotals,
 } from './receipts'
 
 describe('date ranges (to is exclusive)', () => {
   it('a month covers exactly that calendar month', () => {
     expect(monthRange('2026-02')).toEqual({ from: '2026-02-01', to: '2026-03-01' })
     expect(monthRange('2026-12')).toEqual({ from: '2026-12-01', to: '2027-01-01' })
+  })
+
+  it('steps months across year boundaries', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(currentMonth(new Date(2026, 11, 5))).toBe('2026-12')
+    expect(monthLabel('2026-02')).toBe('February 2026')
   })
 
   it('the default covers the last 30 days including today', () => {
@@ -66,6 +77,10 @@ describe('grouping and totals', () => {
       { day: '2026-10-30', label: 'Oct 30', total: 10 },
       { day: '2026-11-01', label: 'Nov 01', total: 0.3 },
     ])
+  })
+
+  it('totals receipts without float drift', () => {
+    expect(sumTotals([summary({ total: 0.1 }), summary({ total: 0.2 })])).toBe(0.3)
   })
 
   it('totals item prices, ignoring blanks', () => {

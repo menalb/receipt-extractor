@@ -1,52 +1,61 @@
 import type { ReceiptSummary } from '@/api/types'
-import { formatDay, formatMoney, groupByMonth } from '@/lib/receipts'
+import { formatMoney, formatShortDay, groupByMonth } from '@/lib/receipts'
 import { cn } from '@/lib/utils'
 import { TagIcon } from './TagIcon'
 
-/** Receipts grouped by month, newest first, with each month's total. */
+/** Receipts grouped by month (newest first) with sticky month headers and each month's total. */
 export function ReceiptsList({
   receipts,
   selectedId,
   onSelect,
+  stickyTop,
 }: {
   receipts: ReceiptSummary[]
   selectedId: string | null
   onSelect: (id: string) => void
+  /** Tailwind `top-*` class for the sticky month headers (below whatever else is sticky). */
+  stickyTop: string
 }) {
-  if (receipts.length === 0) {
-    return <p className="py-8 text-center text-sm text-muted-foreground">No receipts match.</p>
-  }
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {groupByMonth(receipts).map((month) => (
         <section key={month.key} aria-label={month.label}>
-          <h2 className="mb-2 flex items-baseline justify-between border-b pb-1 text-sm font-semibold">
+          <h2
+            className={cn(
+              'sticky z-[5] -mx-1 mb-1.5 flex items-baseline justify-between bg-background/90 px-2 py-1.5 text-sm font-semibold backdrop-blur',
+              stickyTop,
+            )}
+          >
             <span>{month.label}</span>
-            <span className="font-normal text-muted-foreground">{formatMoney(month.total)}</span>
+            <span className="font-medium text-muted-foreground tabular-nums">{formatMoney(month.total)}</span>
           </h2>
-          <ul className="divide-y">
-            {month.receipts.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(r.id)}
-                  aria-current={selectedId === r.id ? 'true' : undefined}
-                  title={[r.tags.join(' '), r.shop].filter(Boolean).join(' ')}
-                  className={cn(
-                    'grid w-full grid-cols-[6.5rem_1fr_auto] items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-muted',
-                    selectedId === r.id && 'bg-muted',
-                  )}
-                >
-                  <span className="text-muted-foreground tabular-nums">{formatDay(r.day)}</span>
-                  <span className="flex min-w-0 items-center gap-2">
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            {month.receipts.map((r) => {
+              const selected = selectedId === r.id
+              return (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect(r.id)}
+                    aria-current={selected ? 'true' : undefined}
+                    className={cn(
+                      'flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted',
+                      selected && 'bg-primary/10 hover:bg-primary/15',
+                    )}
+                  >
                     <TagIcon tags={r.tags} />
-                    <span className="truncate">{r.shop || 'Unknown shop'}</span>
-                  </span>
-                  <span className="tabular-nums">{formatMoney(r.total)}</span>
-                </button>
-              </li>
-            ))}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{r.shop || 'Unknown shop'}</span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {formatShortDay(r.day)}
+                        {r.tags.length > 0 && ` · ${r.tags.join(', ')}`}
+                      </span>
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatMoney(r.total)}</span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}
