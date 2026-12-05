@@ -1,1 +1,20 @@
+# SAM deploy config: carries cross-stack ARNs/ids, never committed (see CLAUDE.md)
 *.toml
+
+# .NET build output
+bin/
+obj/
+*.user
+
+# SAM build output
+.aws-sam/
+
+# Node
+node_modules/
+coverage/
+
+# IDE / OS
+.idea/
+.vs/
+.vscode/
+.DS_Store
