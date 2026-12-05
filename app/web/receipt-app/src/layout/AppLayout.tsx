@@ -41,7 +41,6 @@ export function AppLayout() {
             </Tooltip>
             <Button
               variant="ghost"
-              size="sm"
               className="text-primary hover:bg-white/10 hover:text-primary"
               onClick={() => void signOut(() => auth.removeUser())}>
               <LogOut aria-hidden />

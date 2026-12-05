@@ -11,7 +11,7 @@ export function ImageDialog({ receiptId }: { receiptId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" title="Show photo" aria-label="Show photo">
+        <Button type="button" size="icon" title="Show photo" aria-label="Show photo">
           <ImageIcon aria-hidden />
         </Button>
       </DialogTrigger>

@@ -18,9 +18,8 @@ export function DeleteReceiptButton({ onConfirm, disabled }: { onConfirm: () => 
       <AlertDialogTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon"
-          className="text-destructive"
           title="Delete receipt"
           aria-label="Delete receipt"
           disabled={disabled}

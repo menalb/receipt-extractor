@@ -25,7 +25,7 @@ export function NotesDialog({ value, onChange }: { value: string; onChange: (not
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
+        <Button type="button">
           <StickyNote aria-hidden />
           Notes{value ? ' •' : ''}
         </Button>

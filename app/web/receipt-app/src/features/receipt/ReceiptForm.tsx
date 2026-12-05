@@ -68,7 +68,6 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
         <div className="ml-auto flex items-center gap-1">
           <Button
             type="button"
-            variant="ghost"
             size="icon"
             title="Export to Excel"
             aria-label="Export to Excel"
@@ -94,13 +93,12 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
               <Button
                 key={tag}
                 type="button"
-                variant="outline"
                 size="icon"
                 title={`Add tag "${tag}"`}
                 aria-label={`Add tag ${tag}`}
                 onClick={() => setValue('tags', addTag(getValues('tags'), tag), { shouldDirty: true })}
               >
-                <Icon className="text-brand-soft" aria-hidden />
+                <Icon aria-hidden />
               </Button>
             )
           })}
@@ -193,7 +191,7 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
             </li>
           ))}
         </ul>
-        <Button type="button" variant="outline" size="sm" onClick={() => append(emptyItem())}>
+        <Button type="button" onClick={() => append(emptyItem())}>
           <Plus aria-hidden />
           Add item
         </Button>

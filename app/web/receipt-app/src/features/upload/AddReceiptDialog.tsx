@@ -85,7 +85,7 @@ export function AddReceiptDialog() {
           {!uploading && (
             <>
               <span className="text-xs tracking-wide text-muted-foreground uppercase">or</span>
-              <Button variant="outline" asChild>
+              <Button asChild>
                 <Link to="/register-receipt">
                   <PencilLine aria-hidden />
                   Fill in manually

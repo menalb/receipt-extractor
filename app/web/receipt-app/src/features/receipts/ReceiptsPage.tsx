@@ -69,7 +69,6 @@ export function ReceiptsPage() {
         <h1 className="mr-auto text-2xl font-semibold">Receipts</h1>
         <AddReceiptDialog />
         <Button
-          variant="ghost"
           size="icon"
           onClick={() => void refetch()}
           disabled={isFetching}
@@ -89,7 +88,7 @@ export function ReceiptsPage() {
           className="w-44"
         />
         {month ? (
-          <Button variant="ghost" size="sm" onClick={() => changeMonth('')}>
+          <Button onClick={() => changeMonth('')}>
             Show last 30 days
           </Button>
         ) : (
