@@ -210,7 +210,10 @@ namespace ReceiptLoader.Analyzer
         {
             decimal result;
 
-            if (decimal.TryParse(CleanupNumericValue(value), out result))
+            // CleanupNumericValue normalises to '.' as the decimal separator, so parse invariantly:
+            // under a comma-decimal culture (e.g. it-IT) "2.50" would otherwise read as 250.
+            if (decimal.TryParse(CleanupNumericValue(value), System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out result))
             {
                 return result;
             }

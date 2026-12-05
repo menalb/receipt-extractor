@@ -24,10 +24,9 @@ namespace ReceiptLoader
         private readonly IAmazonTextract _textractClient;
         private readonly IAmazonSimpleNotificationService _snsClient;
         private readonly ThumbnailGenerator _thumbnailGenerator;
-        private readonly MongoWriter _mongoWriter;
+        private readonly IReceiptStore _mongoWriter;
 
         private string AnalyzeNotificationTopicArn = Environment.GetEnvironmentVariable("ANALYZE_NOTIFICATION_TOPIC_ARN");
-        private string NotificationTableName = Environment.GetEnvironmentVariable("NOTIFICATION_TABLE_NAME");
         private string StartAnalyzeRoleARN = Environment.GetEnvironmentVariable("START_ANALYZE_ROLE_ARN");
         private string StartAnalyzeNotificationTopicARN = Environment.GetEnvironmentVariable("START_ANALYZE_NOTIFICATION_TOPIC_ARN");
 
@@ -52,7 +51,7 @@ namespace ReceiptLoader
         /// <summary>
         /// Constructs an instance with preconfigured clients. This can be used for testing outside of the Lambda environment.
         /// </summary>
-        public Function(IAmazonS3 s3Client, IAmazonTextract textractClient, IAmazonSimpleNotificationService snsClient, MongoWriter mongoWriter)
+        public Function(IAmazonS3 s3Client, IAmazonTextract textractClient, IAmazonSimpleNotificationService snsClient, IReceiptStore mongoWriter)
         {
             _S3Client = s3Client;
             _textractClient = textractClient;

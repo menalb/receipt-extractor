@@ -15,7 +15,7 @@ namespace ReceiptLoader
     /// Mongo and the historical backfill has run. Previously used as a best-effort dual-write
     /// alongside DynamoDB while DynamoDB was still authoritative.
     /// </summary>
-    public class MongoWriter
+    public class MongoWriter : IReceiptStore
     {
         private readonly IAmazonSimpleSystemsManagement _ssmClient;
 
