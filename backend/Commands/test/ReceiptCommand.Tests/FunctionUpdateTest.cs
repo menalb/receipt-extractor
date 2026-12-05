@@ -62,6 +62,50 @@ public class FunctionPutTest
         Assert.Equal((int)HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("null")]
+    public async Task When_The_Body_Is_Not_A_Valid_Receipt_It_Returns_BadRequest(string body)
+    {
+        var request = new APIGatewayProxyRequest
+        {
+            RequestContext = new APIGatewayProxyRequest.ProxyRequestContext
+            {
+                Authorizer = new APIGatewayCustomAuthorizerContext
+                {
+                    Claims = new Dictionary<string, string> { { "sub", "user_sub" } }
+                }
+            },
+            PathParameters = new Dictionary<string, string> { { "receiptid", "r1" } },
+            Body = body
+        };
+
+        var response = await _functions.Put(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task When_The_ReceiptId_Path_Parameter_Is_Absent_It_Returns_BadRequest()
+    {
+        var request = new APIGatewayProxyRequest
+        {
+            RequestContext = new APIGatewayProxyRequest.ProxyRequestContext
+            {
+                Authorizer = new APIGatewayCustomAuthorizerContext
+                {
+                    Claims = new Dictionary<string, string> { { "sub", "user_sub" } }
+                }
+            },
+            PathParameters = new Dictionary<string, string>(),
+            Body = "{}"
+        };
+
+        var response = await _functions.Put(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task When_The_User_In_Authorized_And_The_Receipt_Data_Are_Valid_It_Returns_Performs_The_Updates()
     {

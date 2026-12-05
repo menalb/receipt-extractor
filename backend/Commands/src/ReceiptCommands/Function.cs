@@ -99,51 +99,67 @@ public class Functions
     }
 
     private static bool IsAuthorized(APIGatewayProxyRequest request) =>
-        request is not null &&
-        request.RequestContext is not null &&
-        request.RequestContext.Authorizer is not null &&
-        !string.IsNullOrEmpty(request.RequestContext.Authorizer.Claims["sub"]);
+        !string.IsNullOrEmpty(GetUserId(request));
+
+    private static string GetUserId(APIGatewayProxyRequest request) =>
+        request?.RequestContext?.Authorizer?.Claims is { } claims &&
+        claims.TryGetValue("sub", out var sub)
+            ? sub
+            : null;
+
+    /// <summary>
+    /// Deserializes the request body, treating malformed JSON (or a literal <c>null</c>)
+    /// as a client error rather than letting the exception surface as a 500.
+    /// </summary>
+    private static ReceiptDetails DeserializeReceipt(string body)
+    {
+        if (string.IsNullOrEmpty(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<ReceiptDetails>(body);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     private static (bool isValid, ParsedPutRequest parsed) ParsePutRequest(APIGatewayProxyRequest request)
     {
+        var userId = GetUserId(request);
 
-        if (request.PathParameters is null || string.IsNullOrEmpty(request.Body))
+        if (request.PathParameters is null ||
+            !request.PathParameters.TryGetValue("receiptid", out var receiptId) ||
+            string.IsNullOrEmpty(receiptId))
         {
             return (false, null);
         }
 
-        var userId = request.RequestContext.Authorizer.Claims["sub"];
-        var receiptId = request.PathParameters["receiptid"];
+        var receipt = DeserializeReceipt(request.Body);
 
-        var receipt = System.Text.Json.JsonSerializer.Deserialize<ReceiptDetails>(request.Body);
-        var isValid = !(string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(receiptId) || receipt is null);
-        return (
-            isValid,
-            isValid
-            ? new ParsedPutRequest(userId, new UpdateReceiptCommand(receiptId, receipt))
-            : null);
+        if (string.IsNullOrEmpty(userId) || receipt is null)
+        {
+            return (false, null);
+        }
+
+        return (true, new ParsedPutRequest(userId, new UpdateReceiptCommand(receiptId, receipt)));
     }
 
     private static (bool isValid, ParsedPostRequest parsed) ParsePostRequest(APIGatewayProxyRequest request)
     {
-        if (string.IsNullOrEmpty(request.Body))
+        var userId = GetUserId(request);
+        var receipt = DeserializeReceipt(request.Body);
+
+        if (string.IsNullOrEmpty(userId) || receipt is null || string.IsNullOrEmpty(receipt.Day))
         {
             return (false, null);
         }
 
-        var userId = request.RequestContext.Authorizer.Claims["sub"];
-
-        var receipt = System.Text.Json.JsonSerializer.Deserialize<ReceiptDetails>(request.Body);
-
-        if (string.IsNullOrEmpty(receipt.Day))
-        {
-            return (false, null);
-        }
-
-        return (
-            receipt is not null,
-            true ? new ParsedPostRequest(userId, new RegisterReceiptCommand(receipt))
-            : null);
+        return (true, new ParsedPostRequest(userId, new RegisterReceiptCommand(receipt)));
     }
 
     record ParsedPostRequest(string UserId, RegisterReceiptCommand Command);
@@ -154,10 +170,7 @@ public class Functions
         var serviceCollection = new ServiceCollection();
 
         serviceCollection.AddScoped<IAmazonSimpleSystemsManagement, AmazonSimpleSystemsManagementClient>();
-        // DynamoDB dual-write retired now that the read API (app/api/template.yaml) reads from
-        // Mongo too (see backend/Queries) and the historical backfill has run - Mongo is now the
-        // sole system of record for receipts. See DualWriteReceiptsGateway/DynamoDBReceiptsGateway
-        // for the now-unused prior step of this migration.
+        // Mongo is the sole system of record for receipts (DynamoDB retired in the Track B migration).
         serviceCollection.AddScoped<ISaveReceiptsGateway, MongoReceiptsGateway>();
         serviceCollection.AddScoped<IReceiptIdGenerator>(ctx => new ReceiptIdGenerator());
 
