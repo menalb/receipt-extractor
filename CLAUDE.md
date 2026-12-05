@@ -16,7 +16,7 @@ Ongoing plan: the SPA is to be rewritten in React (deployed in parallel, cut ove
 | `app/api` | `receipt-api` | Hand-written API Gateway REST API — the public entry point |
 | `backend/Commands/src/ReceiptCommands` | `receipt-command-stack` | Register (POST) / update (PUT) a receipt |
 | `backend/Queries/src/ReceiptQueries` | `receipt-query-stack` | List / get / delete receipts, list jobs |
-| `backend/Analyzer/src/ReceiptLoader` | `receipt-analyzer-stack` | Textract OCR pipeline; owns the upload + thumbnail S3 buckets |
+| `backend/Analyzer/src/ReceiptLoader` | `receipt-analyzer-stack` | Textract OCR pipeline + thumbnails; owns the upload + thumbnail S3 buckets |
 | `images/ReceiptApp.Images/src/ReceiptApp.Images.Functions` | `receipt-upload-stack` | Presigned S3 upload URL, receipt image URL |
 | `app/notification/connection` | `receipt-analyzer-ws-connections` | WebSocket API ($connect/$disconnect + Node Cognito JWT authorizer) |
 | `app/notification/notifier/src/notifier` | `receipt-analyzer-ws-notifier` | Owns the `ReceiptAnalyzerNotification` SNS topic; pushes to open WebSockets |
@@ -54,7 +54,7 @@ Deploy gotchas:
 - `sam deploy` will happily deploy a stale `.aws-sam` after a failed `sam build` — clear it and check the build succeeded first.
 - Some `samconfig.toml`s set both `resolve_s3 = true` and an explicit `s3_bucket`, which current SAM CLI rejects; pass `--no-resolve-s3`.
 - **`app/api`**: the template's `AWS::ApiGateway::Deployment` has a fixed logical id, so CloudFormation never re-deploys the stage — `sam deploy` alone leaves the `v1` stage serving the old snapshot. `deploy.sh` runs `sam deploy` and then `aws apigateway create-deployment`.
-- **SixLabors.ImageSharp is pinned to 3.1.12** (Analyzer + Images): 3.2.0+ fails *Release* builds (i.e. `sam build`, not `dotnet test`) without a licence key. 3.1.12's advisories are kept unreachable by decoding JPEG/PNG only with `SkipMetadata` — keep that if touching thumbnail code.
+- **Thumbnails use NetVips (libvips)** in the Analyzer only (`ThumbnailGenerator.cs`). `NetVips.Native` ships every platform's binary; `sam build` publishes for linux-x64 so only `libvips.so.42` is bundled. Uploads are untrusted: keep the JPEG/PNG magic-byte allowlist, the byte/pixel limits checked before decoding, `BlockUntrusted`, and metadata stripping (`keep: None`) if touching it.
 
 Everything targets **net10.0** (Lambda `Runtime: dotnet10`); Node Lambdas are `nodejs22.x`.
 
@@ -80,7 +80,7 @@ Leftover DynamoDB: `receipts-items`, `receipts-analyzer-jobs` and `receipt-analy
 
 ## End-to-end flow
 
-SPA calls `GET /upload-receipt` for a presigned URL → PUTs the image to the `receipts-load-bucket-2021` bucket under `{userId}/…` → S3 event triggers the Analyzer's `FunctionHandler`, which starts an **async Textract** `StartDocumentAnalysis` (TABLES+FORMS), logs the job to `jobs` and writes a grayscale 200×200 thumbnail → Textract publishes completion to `StartAnalyzeTopic` → `SNSFunctionHandler` fetches the blocks, runs `Analyzer/BlocksAnalyzer.cs` (`TextAnalyzer`: Italian-receipt heuristics for shop header, date line before `DOCUMENTO N`/`DOC.`, items table, `TOTALE`/`DI CUI IVA`), writes `receipts-raw` + `receipts`, publishes `{userId, receiptId}` to `ReceiptAnalyzerNotification` → the notifier finds that user's connections in Mongo and calls `PostToConnection` → `Components/LoaderNotification.razor` (which opened the socket when the upload started) shows "Receipt processed".
+SPA calls `GET /upload-receipt` for a presigned URL → PUTs the image to the `receipts-load-bucket-2021` bucket under `{userId}/…` → S3 event triggers the Analyzer's `FunctionHandler`, which starts an **async Textract** `StartDocumentAnalysis` (TABLES+FORMS), logs the job to `jobs` and writes a grayscale 200×200 centre-cropped thumbnail → Textract publishes completion to `StartAnalyzeTopic` → `SNSFunctionHandler` fetches the blocks, runs `Analyzer/BlocksAnalyzer.cs` (`TextAnalyzer`: Italian-receipt heuristics for shop header, date line before `DOCUMENTO N`/`DOC.`, items table, `TOTALE`/`DI CUI IVA`), writes `receipts-raw` + `receipts`, publishes `{userId, receiptId}` to `ReceiptAnalyzerNotification` → the notifier finds that user's connections in Mongo and calls `PostToConnection` → `Components/LoaderNotification.razor` (which opened the socket when the upload started) shows "Receipt processed".
 
 A receipt's fields (`ReceiptDetails`/`Shop`/`ReceiptItem`, mirrored in `app/web/ReceiptApp/Model/Receipt.cs`, `backend/Commands/src/ReceiptCommands/Model/` and the Queries DTOs): shop name, owner, address; receipt date (`day`); line items (name, VAT, price); total (+ total VAT); notes and tags. Textract fills most of these; manual entry ("Manually fill out") goes through Commands instead.
 
