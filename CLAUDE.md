@@ -1,0 +1,112 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A personal receipt tracker on AWS serverless, with **MongoDB Atlas** as the only data store: a Blazor WebAssembly SPA plus several **independently deployed AWS SAM stacks**. There is no root solution, no root build, and no CI (`.github/workflows` is empty) — every component is built, tested and deployed on its own.
+
+Ongoing plan: the SPA is to be rewritten in React (deployed in parallel, cut over at parity, then the Blazor app deleted). The DynamoDB → Mongo migration is complete.
+
+## Stacks and where they live
+
+| Directory (holds `template.yaml` + `samconfig.toml`) | Stack name | Role |
+| --- | --- | --- |
+| `app/web/ReceiptApp` | — (published to AWS Amplify) | Blazor WASM SPA |
+| `app/api` | `receipt-api` | Hand-written API Gateway REST API — the public entry point |
+| `backend/Commands/src/ReceiptCommands` | `receipt-command-stack` | Register (POST) / update (PUT) a receipt |
+| `backend/Queries/src/ReceiptQueries` | `receipt-query-stack` | List / get / delete receipts, list jobs |
+| `backend/Analyzer/src/ReceiptLoader` | `receipt-analyzer-stack` | Textract OCR pipeline; owns the upload + thumbnail S3 buckets |
+| `images/ReceiptApp.Images/src/ReceiptApp.Images.Functions` | `receipt-upload-stack` | Presigned S3 upload URL, receipt image URL |
+| `app/notification/connection` | `receipt-analyzer-ws-connections` | WebSocket API ($connect/$disconnect + Node Cognito JWT authorizer) |
+| `app/notification/notifier/src/notifier` | `receipt-analyzer-ws-notifier` | Owns the `ReceiptAnalyzerNotification` SNS topic; pushes to open WebSockets |
+
+Region is `eu-west-1` throughout. `tools/mongo-backfill/` is the (idempotent) one-off DynamoDB → Mongo copy script, kept for reference.
+
+## Commands
+
+```bash
+# Web app (https://localhost:5001)
+dotnet run --project app/web/ReceiptApp
+dotnet publish app/web/ReceiptApp -c Release      # wwwroot/ is what Amplify serves
+
+# Tests (one solution per component)
+dotnet test backend/Commands/ReceiptApp.Commands.sln
+dotnet test backend/Queries/ReceiptApp.Queries.sln
+dotnet test backend/Analyzer/ReceiptApp.Analyzer.sln
+dotnet test images/ReceiptApp.Images.sln
+dotnet test app/notification/notification.sln
+dotnet test backend/Commands/ReceiptApp.Commands.sln --filter "FullyQualifiedName~FunctionPostTest"   # single class
+
+# WebSocket authorizer (app/notification/connection/authorizer)
+npm test        # tsc (strict) + jest
+npm run lint
+
+# Deploy a Lambda stack — from the stack directory above; samconfig.toml holds every parameter
+rm -rf .aws-sam && sam build && sam deploy
+
+# Deploy the REST API — ALWAYS via the script, never plain `sam deploy` (see below)
+app/api/deploy.sh
+```
+
+Deploy gotchas:
+- The .NET templates use `CodeUri: ""`, so `sam build` only works from the directory holding `template.yaml` next to the `.csproj`.
+- `sam deploy` will happily deploy a stale `.aws-sam` after a failed `sam build` — clear it and check the build succeeded first.
+- Some `samconfig.toml`s set both `resolve_s3 = true` and an explicit `s3_bucket`, which current SAM CLI rejects; pass `--no-resolve-s3`.
+- **`app/api`**: the template's `AWS::ApiGateway::Deployment` has a fixed logical id, so CloudFormation never re-deploys the stage — `sam deploy` alone leaves the `v1` stage serving the old snapshot. `deploy.sh` runs `sam deploy` and then `aws apigateway create-deployment`.
+- **SixLabors.ImageSharp is pinned to 3.1.12** (Analyzer + Images): 3.2.0+ fails *Release* builds (i.e. `sam build`, not `dotnet test`) without a licence key. 3.1.12's advisories are kept unreachable by decoding JPEG/PNG only with `SkipMetadata` — keep that if touching thumbnail code.
+
+Everything targets **net10.0** (Lambda `Runtime: dotnet10`); Node Lambdas are `nodejs22.x`.
+
+## Cross-stack wiring is manual — and `samconfig.toml` is gitignored
+
+No `samconfig.toml` is committed. They carry hardcoded ARNs, names and IDs produced by *other* stacks (`parameter_overrides`), which means:
+
+- **Deploy order matters.** Notifier (owns the SNS topic) → Analyzer (takes the topic ARN; creates the buckets) → Upload (takes the bucket names). Commands, Queries and Upload → `receipt-api` (takes their Lambda ARNs). Connections → Notifier (needs the WebSocket API id/URL).
+- Redeploying a Lambda stack in a way that changes a function ARN breaks `receipt-api` until its `parameter_overrides` are updated and it is redeployed.
+- A fresh clone has no deploy config at all; it must be reconstructed from stack outputs.
+
+## Data: MongoDB Atlas
+
+Database `receipt-extractor`, collections `receipts` (written by Commands *and* Analyzer, read/deleted by Queries), `jobs`, `receipts-raw` (raw Textract blocks, write-only audit) and `connections` (`_id` = WebSocket connectionId, `userId` field).
+
+**Settings never go in git** — no connection strings or secrets in templates, appsettings or samconfig. Each Lambda gets `MONGO_CONNECTION_STRING_PARAM` naming the SSM SecureString `/receipt-extractor/mongo/connection-string`; it's fetched once per cold start (cached `Lazy<Task<…>>` / module-level in Node) with an `ssm:GetParameter` policy scoped to that one ARN. Database/collection names are ordinary template parameters.
+
+Mongo gotchas:
+- `BsonDocument["x"] = (string)null` throws — use an explicit `BsonNull.Value` helper for nullable fields.
+- Numeric receipt fields (item price/VAT, totals) must never be stored as null: the client models them as non-nullable `decimal` and fails deserializing a `null`. The Analyzer defaults unreadable numbers to 0.
+
+Leftover DynamoDB: `receipts-items`, `receipts-analyzer-jobs` and `receipt-analyzer-raw` are no longer read or written but their resources are **still declared in the Analyzer template on purpose** as a safety net. Removing those resources deletes the live tables — an explicit, separate decision. Always review the changeset for table resources before deploying that stack.
+
+## End-to-end flow
+
+SPA calls `GET /upload-receipt` for a presigned URL → PUTs the image to the `receipts-load-bucket-2021` bucket under `{userId}/…` → S3 event triggers the Analyzer's `FunctionHandler`, which starts an **async Textract** `StartDocumentAnalysis` (TABLES+FORMS), logs the job to `jobs` and writes a grayscale 200×200 thumbnail → Textract publishes completion to `StartAnalyzeTopic` → `SNSFunctionHandler` fetches the blocks, runs `Analyzer/BlocksAnalyzer.cs` (`TextAnalyzer`: Italian-receipt heuristics for shop header, date line before `DOCUMENTO N`/`DOC.`, items table, `TOTALE`/`DI CUI IVA`), writes `receipts-raw` + `receipts`, publishes `{userId, receiptId}` to `ReceiptAnalyzerNotification` → the notifier finds that user's connections in Mongo and calls `PostToConnection` → `Components/LoaderNotification.razor` (which opened the socket when the upload started) shows "Receipt processed".
+
+A receipt's fields (`ReceiptDetails`/`Shop`/`ReceiptItem`, mirrored in `app/web/ReceiptApp/Model/Receipt.cs`, `backend/Commands/src/ReceiptCommands/Model/` and the Queries DTOs): shop name, owner, address; receipt date (`day`); line items (name, VAT, price); total (+ total VAT); notes and tags. Textract fills most of these; manual entry ("Manually fill out") goes through Commands instead.
+
+## The REST API (`app/api/template.yaml`)
+
+Raw CloudFormation (not SAM `Serverless::Function`), all `AWS_PROXY` Lambda integrations:
+
+- `GET /receipts?from&to`, `GET|DELETE /receipts/receipt/{receiptid}`, `GET /jobs` → Queries
+- `POST /receipts`, `PUT /receipts/receipt/{receiptid}` → Commands
+- `GET /upload-receipt` (presigned PUT URL), `GET /upload-receipt/{receiptid}` (presigned image/thumbnail GET URL) → Images
+
+Each resource also has a hand-written `OPTIONS` MOCK method for CORS. Adding a receipt field means changing the C# models on every side listed above (and the Analyzer's Mongo document if Textract should populate it).
+
+## Auth and user scoping
+
+One Cognito user pool backs everything. `Services/TokenService.cs` reaches into `sessionStorage` for the OIDC entry (`oidc.user:{authority}:{clientId}`) and sends the **id_token** as `Bearer` — the API Gateway Cognito authorizer and the WebSocket authorizer (`?idToken=` query string) both validate it. Never log the event/token in the authorizer: the token is in the query string.
+
+User identity always comes from the token, never the request: Lambdas read `request.RequestContext.Authorizer.Claims["sub"]` (use `TryGetValue`), and the Analyzer takes it from the S3 key prefix. The `{userid}` path segment in the Commands stack's own SAM template is vestigial — the public API never passes one.
+
+## Testing conventions
+
+xUnit + Moq for .NET, jest + ts-jest for the authorizer. Lambdas expose a second constructor taking interfaces (`ISaveReceiptsGateway`, `IReceiptStore`, `IConnectionStore`, AWS SDK client interfaces) so tests never touch AWS or Atlas. Analyzer extraction tests build synthetic Textract block graphs with `test/ReceiptLoader.Tests/TextractBlocks.cs` — don't commit real receipt data as fixtures.
+
+## Blazor app notes
+
+- **In Development, `ReceiptQuery` returns hardcoded mock receipts** (`_useMockedReceipts = env.IsDevelopment()`), so `dotnet run` never calls the real API for the list/detail pages. Uploads, commands and the WebSocket still go to the deployed stacks.
+- `wwwroot/appsettings*.json` are gitignored local files (OIDC redirect at `localhost:5001` in Development, the Amplify domain otherwise; plus the deployed API and WebSocket URLs).
+- UI uses Blazorise (Bootstrap + FontAwesome providers, registered in `Program.cs`); `ReceiptExport` builds XLSX with EPPlus and hands bytes to `wwwroot/js/utils.js` for download.
+- `ReceiptLoaderStateService` is the event bus between an in-progress upload and the notification component.
