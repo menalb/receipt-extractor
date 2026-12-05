@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { LogOut, Plus, ReceiptText } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { signOut } from '@/auth/cognito'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,6 +27,11 @@ const RIGHT: Destination[] = [{ to: '/receipts', label: 'Receipts', icon: Receip
 const DESTINATIONS = [...LEFT, ...RIGHT]
 
 export function AppLayout() {
+  // Editor pages have their own bottom Save bar and a back link: no tab bar there.
+  const onReceipt = useMatch('/receipt/:receiptId')
+  const onRegister = useMatch('/register-receipt')
+  const showBottomNav = !onReceipt && !onRegister
+
   return (
     <div className="min-h-svh bg-background">
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
@@ -61,11 +66,16 @@ export function AppLayout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-6 md:pb-10">
+      <main
+        className={cn(
+          'mx-auto max-w-7xl px-4 pt-4 md:pt-6 md:pb-10',
+          showBottomNav && 'pb-[calc(6rem+env(safe-area-inset-bottom))]',
+        )}
+      >
         <Outlet />
       </main>
 
-      <BottomNav />
+      {showBottomNav && <BottomNav />}
     </div>
   )
 }

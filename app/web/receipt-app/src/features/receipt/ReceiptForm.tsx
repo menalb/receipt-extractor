@@ -76,10 +76,6 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
             <FileSpreadsheet aria-hidden />
           </Button>
           {actions}
-          <Button type="submit" disabled={formState.isSubmitting}>
-            {formState.isSubmitting ? <LoaderCircle className="animate-spin" aria-hidden /> : <Save aria-hidden />}
-            Save
-          </Button>
         </div>
       </div>
 
@@ -196,6 +192,22 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
           Add item
         </Button>
       </section>
+
+      {/* Pinned to the bottom of the screen (phone) or of the side panel (desktop): no scrolling up to save. */}
+      <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t bg-background/90 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:-bottom-4 md:bg-card/90">
+        <p className="flex min-w-0 shrink-0 items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+          {formState.isDirty && (
+            <>
+              <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
+              Unsaved changes
+            </>
+          )}
+        </p>
+        <Button type="submit" disabled={formState.isSubmitting} className="flex-1 md:ml-auto md:flex-none">
+          {formState.isSubmitting ? <LoaderCircle className="animate-spin" aria-hidden /> : <Save aria-hidden />}
+          Save
+        </Button>
+      </div>
     </form>
   )
 }

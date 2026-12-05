@@ -84,6 +84,19 @@ describe('ReceiptForm', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/elsewhere'))
   })
 
+  it('shows "Unsaved changes" next to Save after an edit, and clears it once saved', async () => {
+    const { user, onSave } = setup()
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Item 2 price'))
+    await user.type(screen.getByLabelText('Item 2 price'), '9.99')
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
+  })
+
   it('lets you leave freely once saved', async () => {
     const { user, router } = setup()
     await user.type(screen.getByLabelText('Name'), ' 2')
