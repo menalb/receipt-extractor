@@ -4,15 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A personal receipt tracker on AWS serverless, with **MongoDB Atlas** as the only data store: a Blazor WebAssembly SPA plus several **independently deployed AWS SAM stacks**. There is no root solution, no root build, and no CI (`.github/workflows` is empty) — every component is built, tested and deployed on its own.
+A personal receipt tracker on AWS serverless, with **MongoDB Atlas** as the only data store: a **React SPA** (`app/web/receipt-app`) plus several **independently deployed AWS SAM stacks**. There is no root solution, no root build, and no CI (`.github/workflows` is empty) — every component is built, tested and deployed on its own.
 
-Ongoing plan: the SPA is to be rewritten in React (deployed in parallel, cut over at parity, then the Blazor app deleted). The DynamoDB → Mongo migration is complete.
+The React app has replaced the old Blazor WebAssembly SPA (`app/web/ReceiptApp`), which is **legacy**: still deployed in parallel until it is retired (see TODO). New UI work goes in the React app only. The DynamoDB → Mongo migration is complete.
 
 ## Stacks and where they live
 
 | Directory (holds `template.yaml` + `samconfig.toml`) | Stack name | Role |
 | --- | --- | --- |
-| `app/web/ReceiptApp` | — (published to AWS Amplify) | Blazor WASM SPA |
+| `app/web/receipt-app` | — (Amplify app `ReceiptsReactApp`, branch `main`) | **React SPA** (Vite, phone-first) |
+| `app/web/ReceiptApp` | — (Amplify app `ReceiptsApp`, branch `test`) | Legacy Blazor WASM SPA, to be retired |
 | `app/api` | `receipt-api` | Hand-written API Gateway REST API — the public entry point |
 | `backend/Commands/src/ReceiptCommands` | `receipt-command-stack` | Register (POST) / update (PUT) a receipt |
 | `backend/Queries/src/ReceiptQueries` | `receipt-query-stack` | List / get / delete receipts, list jobs |
@@ -26,9 +27,13 @@ Region is `eu-west-1` throughout. `tools/mongo-backfill/` is the (idempotent) on
 ## Commands
 
 ```bash
-# Web app (https://localhost:5001)
+# React app (app/web/receipt-app; http://localhost:5173, talks to the deployed API)
+npm run dev
+npm run typecheck && npm run lint && npm test -- --run && npm run build
+./deploy.sh        # checks + build + manual zip deploy to the Amplify app ReceiptsReactApp
+
+# Legacy Blazor app (https://localhost:5001)
 dotnet run --project app/web/ReceiptApp
-dotnet publish app/web/ReceiptApp -c Release      # wwwroot/ is what Amplify serves
 
 # Tests (one solution per component)
 dotnet test backend/Commands/ReceiptApp.Commands.sln
@@ -80,9 +85,9 @@ Leftover DynamoDB: `receipts-items`, `receipts-analyzer-jobs` and `receipt-analy
 
 ## End-to-end flow
 
-SPA calls `GET /upload-receipt` for a presigned URL → PUTs the image to the `receipts-load-bucket-2021` bucket under `{userId}/…` → S3 event triggers the Analyzer's `FunctionHandler`, which starts an **async Textract** `StartDocumentAnalysis` (TABLES+FORMS), logs the job to `jobs` and writes a grayscale 200×200 centre-cropped thumbnail → Textract publishes completion to `StartAnalyzeTopic` → `SNSFunctionHandler` fetches the blocks, runs `Analyzer/BlocksAnalyzer.cs` (`TextAnalyzer`: Italian-receipt heuristics for shop header, date line before `DOCUMENTO N`/`DOC.`, items table, `TOTALE`/`DI CUI IVA`), writes `receipts-raw` + `receipts`, publishes `{userId, receiptId}` to `ReceiptAnalyzerNotification` → the notifier finds that user's connections in Mongo and calls `PostToConnection` → `Components/LoaderNotification.razor` (which opened the socket when the upload started) shows "Receipt processed".
+SPA calls `GET /upload-receipt` for a presigned URL → PUTs the image to the `receipts-load-bucket-2021` bucket under `{userId}/…` → S3 event triggers the Analyzer's `FunctionHandler`, which starts an **async Textract** `StartDocumentAnalysis` (TABLES+FORMS), logs the job to `jobs` and writes a grayscale 200×200 centre-cropped thumbnail → Textract publishes completion to `StartAnalyzeTopic` → `SNSFunctionHandler` fetches the blocks, runs `Analyzer/BlocksAnalyzer.cs` (`TextAnalyzer`: Italian-receipt heuristics for shop header, date line before `DOCUMENTO N`/`DOC.`, items table, `TOTALE`/`DI CUI IVA`), writes `receipts-raw` + `receipts`, publishes `{userId, receiptId}` to `ReceiptAnalyzerNotification` → the notifier finds that user's connections in Mongo and calls `PostToConnection` → the SPA (which opened the socket when the upload started: `src/features/notifications/ReceiptNotifications.tsx` in React) shows "Receipt processed" with a link to the receipt.
 
-A receipt's fields (`ReceiptDetails`/`Shop`/`ReceiptItem`, mirrored in `app/web/ReceiptApp/Model/Receipt.cs`, `backend/Commands/src/ReceiptCommands/Model/` and the Queries DTOs): shop name, owner, address; receipt date (`day`); line items (name, VAT, price); total (+ total VAT); notes and tags. Textract fills most of these; manual entry ("Manually fill out") goes through Commands instead.
+A receipt's fields (`ReceiptDetails`/`Shop`/`ReceiptItem`, mirrored in `app/web/receipt-app/src/api/types.ts`, `backend/Commands/src/ReceiptCommands/Model/`, the Queries DTOs and the legacy `app/web/ReceiptApp/Model/Receipt.cs`): shop name, owner, address; receipt date (`day`); line items (name, VAT, price); total (+ total VAT); notes and tags. Textract fills most of these; manual entry ("Enter manually") goes through Commands instead.
 
 ## The REST API (`app/api/template.yaml`)
 
@@ -92,21 +97,46 @@ Raw CloudFormation (not SAM `Serverless::Function`), all `AWS_PROXY` Lambda inte
 - `POST /receipts`, `PUT /receipts/receipt/{receiptid}` → Commands
 - `GET /upload-receipt` (presigned PUT URL), `GET /upload-receipt/{receiptid}` (presigned image/thumbnail GET URL) → Images
 
-Each resource also has a hand-written `OPTIONS` MOCK method for CORS. Adding a receipt field means changing the C# models on every side listed above (and the Analyzer's Mongo document if Textract should populate it).
+Each resource also has a hand-written `OPTIONS` MOCK method for CORS. Adding a receipt field means changing the models on every side listed above (C# and the React wire types) (and the Analyzer's Mongo document if Textract should populate it).
 
 ## Auth and user scoping
 
-One Cognito user pool backs everything. `Services/TokenService.cs` reaches into `sessionStorage` for the OIDC entry (`oidc.user:{authority}:{clientId}`) and sends the **id_token** as `Bearer` — the API Gateway Cognito authorizer and the WebSocket authorizer (`?idToken=` query string) both validate it. Never log the event/token in the authorizer: the token is in the query string.
+One Cognito user pool (`eu-west-1_ilTwAs35c`, created by hand, **not** in any CloudFormation stack; self-signup disabled) backs everything. The SPA sends the **id_token** as `Bearer` — the API Gateway Cognito authorizer and the WebSocket authorizer (`?idToken=` query string) both validate it. Never log the event/token in the authorizer: the token is in the query string.
+
+- **React** uses its own app client `receipts_react`: authorization code flow + PKCE only, no secret, scopes `openid email` (the client doesn't allow `profile`). Callback `<origin>/auth/callback`, sign-out `<origin>/` — both registered for localhost:5173 and the Amplify URL; a new domain needs both added. Cognito has no OIDC end-session endpoint, so sign-out goes through the hosted UI's `/logout` (`src/auth/cognito.ts`).
+- **Legacy Blazor** uses the `receipts_ui` client (implicit flow); `Services/TokenService.cs` reads the OIDC entry from `sessionStorage`. That client is deleted together with the Blazor app.
+- `aws cognito-idp update-user-pool` / `update-user-pool-client` reset every setting you don't pass back: read the full config, change one thing, write it all back, diff before/after.
 
 User identity always comes from the token, never the request: Lambdas read `request.RequestContext.Authorizer.Claims["sub"]` (use `TryGetValue`), and the Analyzer takes it from the S3 key prefix. The `{userid}` path segment in the Commands stack's own SAM template is vestigial — the public API never passes one.
 
 ## Testing conventions
 
-xUnit + Moq for .NET, jest + ts-jest for the authorizer. Lambdas expose a second constructor taking interfaces (`ISaveReceiptsGateway`, `IReceiptStore`, `IConnectionStore`, AWS SDK client interfaces) so tests never touch AWS or Atlas. Analyzer extraction tests build synthetic Textract block graphs with `test/ReceiptLoader.Tests/TextractBlocks.cs` — don't commit real receipt data as fixtures.
+xUnit + Moq for .NET, jest + ts-jest for the authorizer, Vitest + Testing Library + MSW for the React app (`src/test/`; MSW fails on any unmocked request). Lambdas expose a second constructor taking interfaces (`ISaveReceiptsGateway`, `IReceiptStore`, `IConnectionStore`, AWS SDK client interfaces) so tests never touch AWS or Atlas. Analyzer extraction tests build synthetic Textract block graphs with `test/ReceiptLoader.Tests/TextractBlocks.cs` — don't commit real receipt data as fixtures.
 
-## Blazor app notes
+## React app notes (`app/web/receipt-app`)
+
+- Vite + React 19 + TypeScript, React Router 7 data router (lazy route per page; needed for `useBlocker`), TanStack Query, react-hook-form + zod, shadcn/ui on Tailwind 4, Recharts (lazy chunk), react-oidc-context.
+- Settings come from `.env.local` (gitignored; template in `.env.example`): Cognito authority/client/domain, API and WebSocket URLs. They're baked in at build time.
+- **Dependency policy:** install with `npm install --before=<today minus 14 days>` and run `npm audit`. shadcn components are added with the pinned CLI (`npx shadcn@4.23.0 add …`), never installed as a dependency; its base CSS is vendored in `src/styles/`.
+- **Style conventions the owner chose:**
+  - All buttons are solid orange (`--primary` `#fd7e14`, near-black text), except the destructive delete (red), the per-row remove-item bin (ghost) and dialog Cancel (outline).
+  - Tag icons and chart bars use the soft orange `--brand-soft` (`#f8bb86`); the emphasised chart bar is `--chart-emphasis` (`#ea580c`, contrast-validated against it).
+  - Buttons and inputs share one height (40px on phones, 36px from `md`).
+  - Dark mode follows the OS (media-query `dark` variant).
+- **Layout:**
+  - Phone-first, with a bottom tab bar (Overview, +, Receipts) that is hidden on editor pages, which have a sticky bottom Save bar.
+  - From 768px the receipts list shows the editor in a side panel, and the selected receipt is the `?receipt=` URL param.
+- Deletes are optimistic (`useDeleteReceipt`): the delete Lambda was measured at ~9 s on a cold start, so the UI doesn't wait on it.
+
+## Legacy Blazor app notes (`app/web/ReceiptApp`, to be retired)
 
 - **In Development, `ReceiptQuery` returns hardcoded mock receipts** (`_useMockedReceipts = env.IsDevelopment()`), so `dotnet run` never calls the real API for the list/detail pages. Uploads, commands and the WebSocket still go to the deployed stacks.
 - `wwwroot/appsettings*.json` are gitignored local files (OIDC redirect at `localhost:5001` in Development, the Amplify domain otherwise; plus the deployed API and WebSocket URLs).
 - UI uses Blazorise (Bootstrap + FontAwesome providers, registered in `Program.cs`); `ReceiptExport` builds XLSX with EPPlus and hands bytes to `wwwroot/js/utils.js` for download.
 - `ReceiptLoaderStateService` is the event bus between an in-progress upload and the notification component.
+
+## TODO
+
+- [ ] **Retire the Blazor app** (the React app is at parity and live): delete the Amplify app `ReceiptsApp` (`d217t1ub1ttl70`), the `app/web/ReceiptApp` code, and the `receipts_ui` Cognito app client (this also retires the implicit flow); then drop the legacy notes above.
+- [ ] **Cold starts:** the delete Lambda (Queries) took ~9 s on a cold call (measured 2026-12-05), mostly the SSM fetch + new Mongo connection; other rarely used Lambdas (e.g. the Commands save) likely behave the same — measure first. Options: more memory (256 → 1024 MB, also more CPU) or SnapStart. Backend deploy; needs an explicit go-ahead.
+- [ ] **Leftover DynamoDB tables** (`receipts-items`, `receipts-analyzer-jobs`, `receipt-analyzer-raw`): unused; deleting them (removing the resources from the Analyzer template) needs an explicit go-ahead.
