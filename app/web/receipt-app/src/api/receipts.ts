@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, type ApiClient } from './client'
 import type { PresignedUrlResponse, ReceiptDetails, ReceiptResponse, ReceiptsResponse } from './types'
 import { useApi } from './useApi'
@@ -11,7 +11,8 @@ export const receiptKeys = {
   image: (id: string) => ['receipts', 'image', id] as const,
 }
 
-export function useReceipts(range: DayRange) {
+/** Receipts in a day range. `keepPrevious` keeps showing the last result while a new range loads. */
+export function useReceipts(range: DayRange, { keepPrevious = false } = {}) {
   const api = useApi()
   return useQuery({
     queryKey: receiptKeys.list(range),
@@ -20,6 +21,7 @@ export function useReceipts(range: DayRange) {
       const result = await api.get<ReceiptsResponse>(`receipts?${params}`)
       return result?.receipts ?? []
     },
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   })
 }
 

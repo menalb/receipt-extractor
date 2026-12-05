@@ -8,6 +8,7 @@
 
 @theme inline {
     --color-brand-soft: var(--brand-soft);
+    --color-chart-emphasis: var(--chart-emphasis);
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
@@ -70,6 +71,8 @@
     --input: oklch(0.922 0 0);
     --ring: #fd7e14;
     --brand-soft: #f8bb86;
+    /* Emphasised bar (selected month): validated against --brand-soft in both modes. */
+    --chart-emphasis: #ea580c;
     --chart-1: var(--brand-soft);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -107,6 +110,8 @@
       --input: oklch(1 0 0 / 15%);
       --ring: #fd7e14;
       --brand-soft: #f8bb86;
+      /* Emphasised bar (selected month): validated against --brand-soft in both modes. */
+      --chart-emphasis: #ea580c;
       --chart-1: var(--brand-soft);
       --chart-2: oklch(0.556 0 0);
       --chart-3: oklch(0.439 0 0);

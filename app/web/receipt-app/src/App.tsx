@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router'
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router'
 import { AuthProvider } from '@/auth/AuthProvider'
 import { CALLBACK_PATH } from '@/auth/cognito'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { OverviewPage } from '@/features/overview/OverviewPage'
 import { ReceiptNotificationsProvider } from '@/features/notifications/ReceiptNotifications'
 import { ReceiptPage } from '@/features/receipt/ReceiptPage'
 import { RegisterReceiptPage } from '@/features/receipt/RegisterReceiptPage'
@@ -44,7 +45,7 @@ const routes = [
       {
         element: <SignedInApp />,
         children: [
-          { index: true, element: <Navigate to="/receipts" replace /> },
+          { index: true, element: <OverviewPage /> },
           { path: 'receipts', element: <ReceiptsPage /> },
           { path: 'receipt/:receiptId', element: <ReceiptPage /> },
           { path: 'register-receipt', element: <RegisterReceiptPage /> },

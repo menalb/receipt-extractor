@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { LogOut, Plus, ReceiptText } from 'lucide-react'
+import { LayoutDashboard, LogOut, Plus, ReceiptText } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { signOut } from '@/auth/cognito'
@@ -22,7 +22,7 @@ interface Destination {
 }
 
 /** Main destinations; on the phone the add button sits in the middle of the bottom bar. */
-const LEFT: Destination[] = []
+const LEFT: Destination[] = [{ to: '/', label: 'Overview', icon: LayoutDashboard }]
 const RIGHT: Destination[] = [{ to: '/receipts', label: 'Receipts', icon: ReceiptText }]
 const DESTINATIONS = [...LEFT, ...RIGHT]
 
@@ -45,6 +45,7 @@ export function AppLayout() {
               <NavLink
                 key={d.to}
                 to={d.to}
+                end
                 viewTransition
                 className={({ isActive }) =>
                   cn(
@@ -150,6 +151,7 @@ function TabLink(d: Destination) {
     <NavLink
       key={d.to}
       to={d.to}
+      end
       viewTransition
       className={({ isActive }) =>
         cn(
