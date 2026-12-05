@@ -100,7 +100,7 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
                 aria-label={`Add tag ${tag}`}
                 onClick={() => setValue('tags', addTag(getValues('tags'), tag), { shouldDirty: true })}
               >
-                <Icon aria-hidden />
+                <Icon className="text-brand-soft" aria-hidden />
               </Button>
             )
           })}

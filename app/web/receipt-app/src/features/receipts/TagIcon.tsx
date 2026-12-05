@@ -4,5 +4,5 @@ export function TagIcon({ tags, className }: { tags: string[]; className?: strin
   const kind = kindOf(tags)
   if (!kind) return null
   const Icon = TAG_ICONS[kind]
-  return <Icon className={className ?? 'size-4 text-muted-foreground'} aria-label={kind} />
+  return <Icon className={className ?? 'size-4 text-brand-soft'} aria-label={kind} />
 }
