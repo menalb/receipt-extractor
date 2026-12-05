@@ -1,57 +1,157 @@
-import { CircleUserRound, LogOut, ReceiptText } from 'lucide-react'
+import type { ComponentType } from 'react'
+import { LogOut, Plus, ReceiptText } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
 import { Link, NavLink, Outlet } from 'react-router'
 import { signOut } from '@/auth/cognito'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { AddReceiptDialog } from '@/features/upload/AddReceiptDialog'
 import { cn } from '@/lib/utils'
 
+interface Destination {
+  to: string
+  label: string
+  icon: ComponentType<{ className?: string }>
+}
+
+/** Main destinations; on the phone the add button sits in the middle of the bottom bar. */
+const LEFT: Destination[] = []
+const RIGHT: Destination[] = [{ to: '/receipts', label: 'Receipts', icon: ReceiptText }]
+const DESTINATIONS = [...LEFT, ...RIGHT]
+
 export function AppLayout() {
+  return (
+    <div className="min-h-svh bg-background">
+      <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
+          <Link to="/" viewTransition className="flex items-center gap-2 font-semibold tracking-tight">
+            <BrandMark />
+            Receipts
+          </Link>
+          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+            {DESTINATIONS.map((d) => (
+              <NavLink
+                key={d.to}
+                to={d.to}
+                viewTransition
+                className={({ isActive }) =>
+                  cn(
+                    'rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground',
+                    isActive && 'bg-muted font-medium text-foreground',
+                  )
+                }
+              >
+                {d.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <div className="hidden md:block">
+              <AddReceiptDialog />
+            </div>
+            <AccountMenu />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-6 md:pb-10">
+        <Outlet />
+      </main>
+
+      <BottomNav />
+    </div>
+  )
+}
+
+function BrandMark() {
+  return (
+    <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+      <ReceiptText className="size-4.5" aria-hidden />
+    </span>
+  )
+}
+
+function AccountMenu() {
   const auth = useAuth()
   const username =
     (auth.user?.profile['cognito:username'] as string | undefined) ?? auth.user?.profile.email ?? ''
 
   return (
-    <div className="min-h-svh bg-background">
-      <header className="sticky top-0 z-10 border-b border-neutral-800 bg-neutral-950 text-primary">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
-          <Link to="/receipts" className="flex items-center gap-2 font-semibold">
-            <ReceiptText className="size-5" aria-hidden />
-            <span>Receipts</span>
-          </Link>
-          <nav className="flex items-center gap-1 text-sm">
-            <NavLink
-              to="/receipts"
-              className={({ isActive }) =>
-                cn('rounded-md px-2 py-1 text-primary/75 hover:text-primary', isActive && 'text-primary')
-              }
-            >
-              All receipts
-            </NavLink>
-          </nav>
-          <div className="ml-auto flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="flex items-center gap-1 text-sm">
-                  <CircleUserRound className="size-5" aria-hidden />
-                  <span className="sr-only">Signed in as {username}</span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{username}</TooltipContent>
-            </Tooltip>
-            <Button
-              variant="ghost"
-              className="text-primary hover:bg-white/10 hover:text-primary"
-              onClick={() => void signOut(() => auth.removeUser())}>
-              <LogOut aria-hidden />
-              <span className="hidden sm:inline">Log out</span>
-            </Button>
-          </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account">
+          <span className="grid size-8 place-items-center rounded-full bg-brand-soft/40 text-sm font-semibold uppercase">
+            {username.slice(0, 1) || '?'}
+          </span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+          Signed in as <span className="font-medium text-foreground">{username}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void signOut(() => auth.removeUser())}>
+          <LogOut aria-hidden />
+          Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Phone navigation: destinations either side of a raised add button. */
+function BottomNav() {
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden"
+    >
+      <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center">
+        <div className="flex justify-around">{LEFT.map(TabLink)}</div>
+        <div className="flex justify-center">
+          <AddReceiptDialog
+            trigger={
+              <button
+                type="button"
+                aria-label="Add receipt"
+                className="-mt-7 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 shadow-primary/30 ring-background transition-transform outline-none focus-visible:ring-ring/50 active:scale-95"
+              >
+                <Plus className="size-7" aria-hidden />
+              </button>
+            }
+          />
         </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <Outlet />
-      </main>
-    </div>
+        <div className="flex justify-around">{RIGHT.map(TabLink)}</div>
+      </div>
+    </nav>
+  )
+}
+
+function TabLink(d: Destination) {
+  const Icon = d.icon
+  return (
+    <NavLink
+      key={d.to}
+      to={d.to}
+      viewTransition
+      className={({ isActive }) =>
+        cn(
+          'group flex min-w-16 flex-col items-center gap-1 text-[11px] text-muted-foreground',
+          isActive && 'font-medium text-foreground',
+        )
+      }
+    >
+      <span className="grid h-8 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-primary/15">
+        <Icon className="size-5.5" />
+      </span>
+      {d.label}
+    </NavLink>
   )
 }

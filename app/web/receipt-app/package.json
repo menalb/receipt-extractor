@@ -33,6 +33,7 @@
     "sonner": "^2",
     "tailwindcss": "^4",
     "tw-animate-css": "^1",
+    "vaul": "^1",
     "write-excel-file": "^4",
     "zod": "^4"
   },

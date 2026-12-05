@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { CheckCircle2, LoaderCircle, PencilLine, Plus, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { UPLOAD_TYPES, uploadReceiptImage } from '@/api/receipts'
@@ -17,7 +17,7 @@ import { useReceiptNotifications } from '@/features/notifications/notifications'
 type UploadState = { kind: 'idle' } | { kind: 'uploading' } | { kind: 'done' } | { kind: 'error'; message: string }
 
 /** Add a receipt by uploading a photo (processed in the background) or by filling in the form. */
-export function AddReceiptDialog() {
+export function AddReceiptDialog({ trigger }: { trigger?: ReactElement } = {}) {
   const api = useApi()
   const { watchForProcessedReceipts } = useReceiptNotifications()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -43,10 +43,12 @@ export function AddReceiptDialog() {
   return (
     <Dialog onOpenChange={(open) => open && setState({ kind: 'idle' })}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus aria-hidden />
-          Add receipt
-        </Button>
+        {trigger ?? (
+          <Button>
+            <Plus aria-hidden />
+            Add receipt
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

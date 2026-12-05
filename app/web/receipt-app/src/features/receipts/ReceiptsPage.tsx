@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ReceiptEditor } from '@/features/receipt/ReceiptEditor'
-import { AddReceiptDialog } from '@/features/upload/AddReceiptDialog'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import {
   dailyTotals,
@@ -67,7 +66,6 @@ export function ReceiptsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-semibold">Receipts</h1>
-        <AddReceiptDialog />
         <Button
           size="icon"
           onClick={() => void refetch()}
