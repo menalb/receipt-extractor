@@ -21,7 +21,7 @@ public class RegisterReceiptCommandHandler : BaseReceiptCommandHandler, ICommand
 
         var updateReceipt = MapCommand(userId, receiptId, command.ReceiptDetails);
 
-        await _receiptGateway.SaveAsync(updateReceipt);
+        await _receiptGateway.RegisterAsync(updateReceipt);
 
         return new ReceiptId(receiptId);
     }

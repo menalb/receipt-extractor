@@ -107,6 +107,28 @@ public class FunctionPutTest
     }
 
     [Fact]
+    public async Task When_The_Receipt_Does_Not_Exist_For_This_User_It_Returns_NotFound()
+    {
+        _updateCommandHandler.ReceiptExists = false;
+        var request = new APIGatewayProxyRequest
+        {
+            RequestContext = new APIGatewayProxyRequest.ProxyRequestContext
+            {
+                Authorizer = new APIGatewayCustomAuthorizerContext
+                {
+                    Claims = new Dictionary<string, string> { { "sub", "user_sub" } }
+                }
+            },
+            PathParameters = new Dictionary<string, string> { { "receiptid", "someone-elses" } },
+            Body = "{}"
+        };
+
+        var response = await _functions.Put(request, new TestLambdaContext());
+
+        Assert.Equal((int)HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task When_The_User_In_Authorized_And_The_Receipt_Data_Are_Valid_It_Returns_Performs_The_Updates()
     {
         var receiptId = "123";
@@ -134,12 +156,13 @@ public class FunctionPutTest
 public class FakeUpdateCommandHandler : ICommandHandler<UpdateReceiptCommand, ReceiptId>
 {
     public List<string> UpdatedReceiptIds { get; } = new List<string>();
+    public bool ReceiptExists { get; set; } = true;
 
     public async Task<ReceiptId> Handle(string userId, UpdateReceiptCommand command)
     {
         UpdatedReceiptIds.Add(command.ReceiptId);
         await Task.CompletedTask;
-        return new ReceiptId("");
+        return ReceiptExists ? new ReceiptId(command.ReceiptId) : null;
     }
 }
 

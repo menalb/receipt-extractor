@@ -56,7 +56,11 @@ public class Functions
             var updateCommandHandler = scope
                 .ServiceProvider
                 .GetRequiredService<ICommandHandler<UpdateReceiptCommand, ReceiptId>>();
-            await updateCommandHandler.Handle(parsed.UserId, parsed.Command);
+            var updated = await updateCommandHandler.Handle(parsed.UserId, parsed.Command);
+            if (updated is null)
+            {
+                return ApiGatewayResponse.NotFound();
+            }
         }
         return ApiGatewayResponse.OK();
     }

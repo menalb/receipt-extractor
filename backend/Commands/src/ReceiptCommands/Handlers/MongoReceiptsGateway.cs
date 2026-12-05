@@ -38,15 +38,41 @@ public class MongoReceiptsGateway : ISaveReceiptsGateway
         _ssmClient = ssmClient;
     }
 
-    public async Task SaveAsync(SaveReceiptDetails receiptDetails)
+    public async Task RegisterAsync(SaveReceiptDetails receiptDetails)
     {
         var collection = await GetReceiptsCollectionAsync();
-        var document = ToBsonDocument(receiptDetails);
+        await collection.InsertOneAsync(ToBsonDocument(receiptDetails));
+    }
 
-        await collection.ReplaceOneAsync(
-            Builders<BsonDocument>.Filter.Eq("_id", receiptDetails.Id),
-            document,
-            new ReplaceOptions { IsUpsert = true });
+    public async Task<bool> UpdateAsync(SaveReceiptDetails receiptDetails)
+    {
+        var collection = await GetReceiptsCollectionAsync();
+
+        // A partial $set, never a replace: receipts also carry fields the client never sends
+        // (image written by the analyzer, job_id), and a replace silently dropped them on every
+        // edit. Matching on user_id too means an id belonging to another user is "not found"
+        // rather than overwritten.
+        var result = await collection.UpdateOneAsync(
+            UpdateFilter(receiptDetails),
+            ToEditableFieldsUpdate(receiptDetails),
+            new UpdateOptions { IsUpsert = false });
+
+        return result.MatchedCount == 1;
+    }
+
+    public static FilterDefinition<BsonDocument> UpdateFilter(SaveReceiptDetails receipt) =>
+        Builders<BsonDocument>.Filter.And(
+            Builders<BsonDocument>.Filter.Eq("_id", receipt.Id),
+            Builders<BsonDocument>.Filter.Eq("user_id", receipt.UserId));
+
+    /// <summary>The fields a user may change through PUT; everything else on the document is kept.</summary>
+    public static readonly string[] EditableFields = { "day", "shop", "total", "total_vat", "items", "tags", "notes" };
+
+    public static UpdateDefinition<BsonDocument> ToEditableFieldsUpdate(SaveReceiptDetails receipt)
+    {
+        var full = ToBsonDocument(receipt);
+        return Builders<BsonDocument>.Update.Combine(
+            EditableFields.Select(field => Builders<BsonDocument>.Update.Set(field, full[field])));
     }
 
     private Task<IMongoCollection<BsonDocument>> GetReceiptsCollectionAsync()
@@ -74,7 +100,7 @@ public class MongoReceiptsGateway : ISaveReceiptsGateway
     // string -> BsonValue conversion returns null for a null string, not BsonNull.Value), and
     // most of these fields (job_id, notes, individual shop/item fields, ...) are legitimately
     // null for a manually-entered receipt.
-    private static BsonDocument ToBsonDocument(SaveReceiptDetails receipt) => new()
+    public static BsonDocument ToBsonDocument(SaveReceiptDetails receipt) => new()
     {
         ["_id"] = receipt.Id,
         ["user_id"] = ToBsonString(receipt.UserId),

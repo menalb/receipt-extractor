@@ -18,7 +18,12 @@ public class UpdateReceiptCommandHandler : BaseReceiptCommandHandler, ICommandHa
     {
         var updateReceipt = MapCommand(userId, command.ReceiptId, command.ReceiptDetails);
 
-        await _receiptGateway.SaveAsync(updateReceipt);
+        var updated = await _receiptGateway.UpdateAsync(updateReceipt);
+        // null = no receipt with this id for this user (not found, or someone else's).
+        if (!updated)
+        {
+            return null;
+        }
 
         return new ReceiptId(command.ReceiptId);
     }
