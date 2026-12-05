@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, type ApiClient } from './client'
-import type { PresignedUrlResponse, ReceiptDetails, ReceiptResponse, ReceiptsResponse } from './types'
+import type { PresignedUrlResponse, ReceiptDetails, ReceiptResponse, ReceiptsResponse, ReceiptSummary } from './types'
 import { useApi } from './useApi'
 import type { DayRange } from '@/lib/receipts'
 
@@ -56,15 +56,27 @@ export function useRegisterReceipt() {
   })
 }
 
+/**
+ * Deletes optimistically: the receipt leaves every cached list at once (the delete Lambda can take
+ * seconds on a cold start), and comes back if the API call fails.
+ */
 export function useDeleteReceipt() {
   const api = useApi()
   const queryClient = useQueryClient()
+  const lists = { queryKey: [...receiptKeys.all, 'list'] }
   return useMutation({
     mutationFn: (id: string) => api.delete(`receipts/receipt/${encodeURIComponent(id)}`),
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: receiptKeys.detail(id) })
-      return queryClient.invalidateQueries({ queryKey: [...receiptKeys.all, 'list'] })
+    onMutate: async (id) => {
+      await queryClient.cancelQueries(lists)
+      const previous = queryClient.getQueriesData<ReceiptSummary[]>(lists)
+      queryClient.setQueriesData<ReceiptSummary[]>(lists, (old) => old?.filter((r) => r.id !== id))
+      return { previous }
     },
+    onError: (_error, _id, context) => {
+      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data)
+    },
+    onSuccess: (_, id) => queryClient.removeQueries({ queryKey: receiptKeys.detail(id) }),
+    onSettled: () => queryClient.invalidateQueries(lists),
   })
 }
 

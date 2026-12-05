@@ -67,15 +67,17 @@ export function ReceiptEditor({ receiptId, onDeleted }: { receiptId: string; onD
       <DeleteReceiptDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        onConfirm={() =>
-          remove.mutate(receipt.id, {
-            onSuccess: () => {
-              toast.success('Receipt deleted')
-              onDeleted()
-            },
-            onError: () => toast.error('Deleting failed'),
+        onConfirm={() => {
+          // Leave at once: the list already drops the receipt, the toast follows the API call.
+          const deletion = remove.mutateAsync(receipt.id)
+          toast.promise(deletion, {
+            loading: 'Deleting receipt…',
+            success: 'Receipt deleted',
+            error: 'Deleting failed, the receipt is back in the list',
           })
-        }
+          deletion.catch(() => {})
+          onDeleted()
+        }}
       />
     </>
   )

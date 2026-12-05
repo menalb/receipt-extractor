@@ -100,6 +100,44 @@ describe('ReceiptsPage', () => {
     expect(await screen.findByLabelText('Day')).toHaveValue('2026-11-05')
   })
 
+  it('drops a deleted receipt from the list at once, before the API answers', async () => {
+    mockApi()
+    let answer: (response: Response) => void = () => {}
+    server.use(
+      http.get(`${API}/upload-receipt/:id`, () => new HttpResponse(null, { status: 404 })),
+      http.delete(`${API}/receipts/receipt/:id`, () => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const user = userEvent.setup()
+    const { router } = render()
+    await user.click(await screen.findByText('Coop'))
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /Delete receipt/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    // Still waiting for the API: the row and the editor are already gone.
+    const month = screen.getByRole('region', { name: 'November 2026' })
+    expect(within(month).queryByText('Coop')).not.toBeInTheDocument()
+    expect(router.state.location.search).toBe('')
+    answer(new HttpResponse(null, { status: 200 }))
+  })
+
+  it('puts the receipt back when deleting fails', async () => {
+    mockApi()
+    server.use(
+      http.get(`${API}/upload-receipt/:id`, () => new HttpResponse(null, { status: 404 })),
+      http.delete(`${API}/receipts/receipt/:id`, () => new HttpResponse(null, { status: 500 })),
+    )
+    const user = userEvent.setup()
+    render()
+    await user.click(await screen.findByText('Coop'))
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /Delete receipt/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    const month = await screen.findByRole('region', { name: 'November 2026' })
+    expect(await within(month).findByText('Coop')).toBeInTheDocument()
+  })
+
   it('shows an error with a retry when the list fails', async () => {
     server.use(http.get(`${API}/receipts`, () => new HttpResponse(null, { status: 500 })))
     render()
