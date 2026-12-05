@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { AddReceiptDialog } from '@/features/upload/AddReceiptDialog'
+import { AddReceipt } from '@/features/upload/AddReceipt'
 import { cn } from '@/lib/utils'
 
 interface Destination {
@@ -54,7 +54,7 @@ export function AppLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <div className="hidden md:block">
-              <AddReceiptDialog />
+              <AddReceipt />
             </div>
             <AccountMenu />
           </div>
@@ -116,7 +116,7 @@ function BottomNav() {
       <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center">
         <div className="flex justify-around">{LEFT.map(TabLink)}</div>
         <div className="flex justify-center">
-          <AddReceiptDialog
+          <AddReceipt
             trigger={
               <button
                 type="button"
