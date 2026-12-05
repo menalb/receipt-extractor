@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       client_id={config.cognito.clientId}
       redirect_uri={`${window.location.origin}${CALLBACK_PATH}`}
       response_type="code"
-      scope="openid email profile"
+      scope="openid email"
       automaticSilentRenew
       userStore={new WebStorageStateStore({ store: window.sessionStorage })}
       onSigninCallback={(user: User | undefined) => {

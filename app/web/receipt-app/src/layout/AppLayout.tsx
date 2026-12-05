@@ -1,7 +1,7 @@
 import { CircleUserRound, LogOut, ReceiptText } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
 import { Link, NavLink, Outlet } from 'react-router'
-import { cognitoLogoutUrl } from '@/auth/cognito'
+import { signOut } from '@/auth/cognito'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -10,11 +10,6 @@ export function AppLayout() {
   const auth = useAuth()
   const username =
     (auth.user?.profile['cognito:username'] as string | undefined) ?? auth.user?.profile.email ?? ''
-
-  async function signOut() {
-    await auth.removeUser()
-    window.location.assign(cognitoLogoutUrl())
-  }
 
   return (
     <div className="min-h-svh bg-background">
@@ -44,7 +39,7 @@ export function AppLayout() {
               </TooltipTrigger>
               <TooltipContent>{username}</TooltipContent>
             </Tooltip>
-            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+            <Button variant="ghost" size="sm" onClick={() => void signOut(() => auth.removeUser())}>
               <LogOut aria-hidden />
               <span className="hidden sm:inline">Log out</span>
             </Button>

@@ -3,6 +3,7 @@ import { hasAuthParams, useAuth } from 'react-oidc-context'
 import { useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { FullPageMessage } from '@/layout/FullPageMessage'
+import { isSigningOut } from './cognito'
 
 /** Renders children only for a signed-in user; otherwise starts the hosted-UI sign-in. */
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -10,7 +11,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation()
   const redirecting = useRef(false)
 
-  const needsSignIn = !auth.isLoading && !auth.isAuthenticated && !auth.error && !hasAuthParams()
+  const needsSignIn = !auth.isLoading && !auth.isAuthenticated && !auth.error && !hasAuthParams() && !isSigningOut()
 
   useEffect(() => {
     if (needsSignIn && !redirecting.current) {
@@ -25,6 +26,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         <Button onClick={() => void auth.signinRedirect()}>Try again</Button>
       </FullPageMessage>
     )
+  }
+
+  if (isSigningOut()) {
+    return <FullPageMessage title="Signing out…" busy />
   }
 
   if (!auth.isAuthenticated) {
