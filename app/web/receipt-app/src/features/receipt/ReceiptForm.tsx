@@ -1,18 +1,23 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FileSpreadsheet, LoaderCircle, Plus, Save, Trash2 } from 'lucide-react'
+import { ChevronDown, Ellipsis, FileSpreadsheet, LoaderCircle, Plus, Save, Trash2 } from 'lucide-react'
 import { useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
 import { toast } from 'sonner'
 import type { ReceiptDetails } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
-import { TAG_ICONS } from '@/lib/tagIcons'
+import { Textarea } from '@/components/ui/textarea'
 import { exportReceiptToExcel } from '@/lib/export'
-import { addTag, DEFAULT_TAGS, formatMoney, itemsTotal, round2 } from '@/lib/receipts'
+import { formatMoney, itemsTotal, parseDay, round2 } from '@/lib/receipts'
 import { cn } from '@/lib/utils'
-import { NotesDialog } from './NotesDialog'
 import {
   emptyItem,
   fromFormValues,
@@ -21,16 +26,28 @@ import {
   toNumberOrNull,
   type ReceiptFormValues,
 } from './receiptFormModel'
+import { TagsField } from './TagsField'
 import { UnsavedChangesGuard } from './UnsavedChangesGuard'
 
 interface ReceiptFormProps {
   receipt: ReceiptDetails
   onSave: (receipt: ReceiptDetails) => Promise<void>
-  /** Extra toolbar buttons (image, delete) for an existing receipt. */
-  actions?: ReactNode
+  /** The photo tile shown beside the title (existing receipts). */
+  photo?: ReactNode
+  /** Extra ⋯ menu entries (e.g. delete) for an existing receipt. */
+  menuItems?: ReactNode
 }
 
-export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
+const SHOP_DETAILS = [
+  ['name', 'Name'],
+  ['owner', 'Owner'],
+  ['address', 'Address'],
+  ['city', 'City'],
+  ['phone', 'Phone'],
+  ['vat', 'VAT no.'],
+] as const
+
+export function ReceiptForm({ receipt, onSave, photo, menuItems }: ReceiptFormProps) {
   const formId = useId()
   const form = useForm<ReceiptFormValues>({
     resolver: zodResolver(receiptFormSchema),
@@ -38,7 +55,8 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
   })
   const { register, control, handleSubmit, setValue, getValues, reset, formState } = form
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
-  const notes = useWatch({ control, name: 'notes' })
+  const [shopName, day, total, tags, shop] = useWatch({ control, name: ['shop.name', 'day', 'total', 'tags', 'shop'] })
+  const [shopOpen, setShopOpen] = useState(true)
 
   // A refetched/updated receipt becomes the new clean baseline.
   useEffect(() => reset(toFormValues(receipt)), [receipt, reset])
@@ -55,125 +73,132 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
 
   const fieldId = (name: string) => `${formId}-${name}`
   const numberInput = { type: 'number', step: '0.01', inputMode: 'decimal' } as const
+  const shopSummary = [shop?.name, shop?.address, shop?.city].filter(Boolean).join(' · ')
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
+    <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
       <UnsavedChangesGuard when={formState.isDirty && !formState.isSubmitting} />
 
-      <div className="flex flex-wrap items-center gap-1">
-        <NotesDialog
-          value={notes}
-          onChange={(notes) => setValue('notes', notes, { shouldDirty: true })}
-        />
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            size="icon"
-            title="Export to Excel"
-            aria-label="Export to Excel"
-            onClick={() => void exportReceiptToExcel(fromFormValues(getValues(), receipt))}
-          >
-            <FileSpreadsheet aria-hidden />
-          </Button>
-          {actions}
+      {/* Title: photo, shop, date and total at a glance, with the ⋯ menu. */}
+      <header className="flex items-start gap-3">
+        {photo}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-xl font-semibold tracking-tight">
+            {shopName?.trim() || (receipt.id ? 'Unknown shop' : 'New receipt')}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {day ? parseDay(day).toLocaleDateString(undefined, { dateStyle: 'full' }) : 'No date'}
+          </p>
+          <p className="mt-0.5 text-2xl font-semibold tabular-nums">{formatMoney(total)}</p>
         </div>
-      </div>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="icon" className="rounded-full" aria-label="More actions">
+              <Ellipsis aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-48">
+            <DropdownMenuItem onSelect={() => void exportReceiptToExcel(fromFormValues(getValues(), receipt))}>
+              <FileSpreadsheet aria-hidden />
+              Export to Excel
+            </DropdownMenuItem>
+            {menuItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
 
-      <section className="grid gap-3 sm:grid-cols-[7rem_1fr] sm:items-center">
-        <Label htmlFor={fieldId('tags')}>Tags</Label>
-        <div className="flex gap-1">
-          <Input id={fieldId('tags')} placeholder="shop;food" {...register('tags')} />
-          {DEFAULT_TAGS.map((tag) => {
-            const Icon = TAG_ICONS[tag]
-            return (
-              <Button
-                key={tag}
-                type="button"
-                size="icon"
-                title={`Add tag "${tag}"`}
-                aria-label={`Add tag ${tag}`}
-                onClick={() => setValue('tags', addTag(getValues('tags'), tag), { shouldDirty: true })}
-              >
-                <Icon aria-hidden />
-              </Button>
-            )
-          })}
-        </div>
+      <Collapsible open={shopOpen} onOpenChange={setShopOpen} asChild>
+        <section className="rounded-xl border bg-card">
+          <CollapsibleTrigger className="flex w-full items-center gap-3 p-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Shop</span>
+              {!shopOpen && (
+                <span className="block truncate text-sm text-muted-foreground">
+                  {shopSummary || 'Name, address, phone, VAT number'}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={cn('size-5 text-muted-foreground transition-transform', shopOpen && 'rotate-180')}
+              aria-hidden
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="grid gap-3 px-4 pb-4 sm:grid-cols-[7rem_1fr] sm:items-center">
+            {SHOP_DETAILS.map(([name, label]) => (
+              <ShopField key={name} id={fieldId(`shop-${name}`)} label={label} {...register(`shop.${name}`)} />
+            ))}
+          </CollapsibleContent>
+        </section>
+      </Collapsible>
 
-        <Label htmlFor={fieldId('day')}>Day</Label>
-        <div>
-          <Input id={fieldId('day')} type="date" aria-invalid={!!formState.errors.day} {...register('day')} />
-          {formState.errors.day && <p className="mt-1 text-sm text-destructive">{formState.errors.day.message}</p>}
-        </div>
-
-        <Label htmlFor={fieldId('total')}>Total (€)</Label>
-        <div>
-          <Input
-            id={fieldId('total')}
-            {...numberInput}
-            aria-invalid={!!formState.errors.total}
-            {...register('total', { setValueAs: toNumberOrNull })}
-          />
-          <ItemsTotal control={control} />
-        </div>
-      </section>
-
-      <Separator />
-
-      <section className="space-y-3">
-        <h3 className="font-semibold">Shop</h3>
+      <Section title="Receipt">
         <div className="grid gap-3 sm:grid-cols-[7rem_1fr] sm:items-center">
-          {(
-            [
-              ['name', 'Name'],
-              ['owner', 'Owner'],
-              ['address', 'Address'],
-              ['city', 'City'],
-              ['phone', 'Phone'],
-              ['vat', 'VAT no.'],
-            ] as const
-          ).map(([name, label]) => (
-            <ShopField key={name} id={fieldId(`shop-${name}`)} label={label} {...register(`shop.${name}`)} />
-          ))}
+          <Label htmlFor={fieldId('day')}>Day</Label>
+          <div>
+            <Input id={fieldId('day')} type="date" aria-invalid={!!formState.errors.day} {...register('day')} />
+            {formState.errors.day && <p className="mt-1 text-sm text-destructive">{formState.errors.day.message}</p>}
+          </div>
+
+          <Label htmlFor={fieldId('total')}>Total (€)</Label>
+          <div>
+            <Input
+              id={fieldId('total')}
+              {...numberInput}
+              aria-invalid={!!formState.errors.total}
+              {...register('total', { setValueAs: toNumberOrNull })}
+            />
+            <ItemsTotal control={control} />
+          </div>
         </div>
-      </section>
+      </Section>
 
-      <Separator />
+      <Section title="Tags">
+        <TagsField
+          id={fieldId('tags')}
+          value={tags}
+          onChange={(next) => setValue('tags', next, { shouldDirty: true })}
+        />
+      </Section>
 
-      <section className="space-y-3">
-        <h3 className="font-semibold">Items</h3>
-        <div className="hidden grid-cols-[1fr_5rem_6rem_2.25rem] gap-2 text-xs text-muted-foreground sm:grid">
-          <span>Name</span>
+      <Section title="Items" aside={`${fields.length} ${fields.length === 1 ? 'item' : 'items'}`}>
+        <div className="hidden grid-cols-[1fr_5rem_6rem_2.5rem] gap-2 text-xs text-muted-foreground md:grid">
+          <span>Item</span>
           <span>VAT %</span>
           <span>Price (€)</span>
           <span />
         </div>
-        <ul className="space-y-3 sm:space-y-2">
+        <ul className="space-y-2">
           {fields.map((field, index) => (
             <li
               key={field.id}
-              className="grid grid-cols-[1fr_1fr_2.25rem] gap-2 border-b pb-3 sm:grid-cols-[1fr_5rem_6rem_2.25rem] sm:border-0 sm:pb-0"
+              className="grid grid-cols-[1fr_1fr_2.5rem] items-end gap-2 rounded-lg border bg-background p-2 md:grid-cols-[1fr_5rem_6rem_2.5rem] md:items-center md:border-0 md:bg-transparent md:p-0"
             >
               <Input
                 aria-label={`Item ${index + 1} name`}
                 placeholder="Item"
-                className="col-span-3 sm:col-span-1"
+                className="col-span-3 md:col-span-1"
                 {...register(`items.${index}.name`)}
               />
-              <Input
-                aria-label={`Item ${index + 1} VAT %`}
-                placeholder="VAT %"
-                {...numberInput}
-                aria-invalid={!!formState.errors.items?.[index]?.vat}
-                {...register(`items.${index}.vat`, { setValueAs: toNumberOrNull })}
-              />
-              <Input
-                aria-label={`Item ${index + 1} price`}
-                placeholder="Price"
-                {...numberInput}
-                aria-invalid={!!formState.errors.items?.[index]?.price}
-                {...register(`items.${index}.price`, { setValueAs: toNumberOrNull })}
-              />
+              <UnitField label="VAT %" unit="%">
+                <Input
+                  aria-label={`Item ${index + 1} VAT %`}
+                  placeholder="0"
+                  className="[appearance:textfield] pr-7 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  {...numberInput}
+                  aria-invalid={!!formState.errors.items?.[index]?.vat}
+                  {...register(`items.${index}.vat`, { setValueAs: toNumberOrNull })}
+                />
+              </UnitField>
+              <UnitField label="Price" unit="€">
+                <Input
+                  aria-label={`Item ${index + 1} price`}
+                  placeholder="0.00"
+                  className="[appearance:textfield] pr-7 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  {...numberInput}
+                  aria-invalid={!!formState.errors.items?.[index]?.price}
+                  {...register(`items.${index}.price`, { setValueAs: toNumberOrNull })}
+                />
+              </UnitField>
               <Button
                 type="button"
                 variant="ghost"
@@ -187,11 +212,15 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
             </li>
           ))}
         </ul>
-        <Button type="button" onClick={() => append(emptyItem())}>
+        <Button type="button" className="w-full md:w-auto" onClick={() => append(emptyItem())}>
           <Plus aria-hidden />
           Add item
         </Button>
-      </section>
+      </Section>
+
+      <Section title="Notes">
+        <Textarea aria-label="Notes" placeholder="Anything to remember about this receipt" rows={3} {...register('notes')} />
+      </Section>
 
       {/* Pinned to the bottom of the screen (phone) or of the side panel (desktop): no scrolling up to save. */}
       <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t bg-background/90 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:-bottom-4 md:bg-card/90">
@@ -209,6 +238,35 @@ export function ReceiptForm({ receipt, onSave, actions }: ReceiptFormProps) {
         </Button>
       </div>
     </form>
+  )
+}
+
+function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4">
+      <h3 className="flex items-baseline justify-between font-semibold">
+        {title}
+        {aside && <span className="text-sm font-normal text-muted-foreground">{aside}</span>}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+/** A number input with its unit inside on the right, and a visible label above it on the phone. */
+function UnitField({ label, unit, children }: { label: string; unit: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <span className="block text-xs text-muted-foreground md:hidden" aria-hidden>
+        {label}
+      </span>
+      <div className="relative">
+        {children}
+        <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>
+          {unit}
+        </span>
+      </div>
+    </div>
   )
 }
 

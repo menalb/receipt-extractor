@@ -38,7 +38,7 @@ describe('ReceiptForm', () => {
     await user.click(screen.getByRole('button', { name: /Add item/ }))
     await user.type(screen.getByLabelText('Item 2 name'), 'Water')
     await user.type(screen.getByLabelText('Item 2 price'), '1')
-    await user.click(screen.getByRole('button', { name: 'Add tag shop' }))
+    await user.click(screen.getByRole('button', { name: /shop/i, pressed: false }))
     await user.click(screen.getByRole('button', { name: /Save/ }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
@@ -51,11 +51,28 @@ describe('ReceiptForm', () => {
     expect(saved).toMatchObject({ id: 'r-1', job_id: 'job-1', total: 3.5 })
   })
 
-  it('edits notes through the dialog', async () => {
+  it('toggles quick-pick tags and adds or removes other tags as chips', async () => {
+    const { user, onSave } = setup(details({ tags: ['bar', 'work'] }))
+    expect(screen.getByRole('button', { name: /bar/i, pressed: true })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /bar/i, pressed: true }))
+    await user.click(screen.getByRole('button', { name: 'Remove tag work' }))
+    await user.type(screen.getByPlaceholderText('Add a tag'), 'Gifts{Enter}')
+    expect(screen.getByRole('button', { name: 'Remove tag gifts' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(onSave.mock.calls[0][0].tags).toEqual(['gifts']))
+  })
+
+  it('exports from the ⋯ menu', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: /Export to Excel/ })).toBeInTheDocument()
+  })
+
+  it('edits notes inline', async () => {
     const { user, onSave } = setup()
-    await user.click(screen.getByRole('button', { name: /Notes/ }))
-    await user.type(within(screen.getByRole('dialog')).getByLabelText('Notes'), 'Work lunch')
-    await user.click(screen.getByRole('button', { name: 'OK' }))
+    await user.type(screen.getByLabelText('Notes'), 'Work lunch')
     await user.click(screen.getByRole('button', { name: /Save/ }))
     await waitFor(() => expect(onSave.mock.calls[0][0].notes).toBe('Work lunch'))
   })

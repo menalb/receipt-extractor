@@ -129,5 +129,12 @@ export const formatTags = (tags: string[]) => tags.join(';')
 
 export function addTag(text: string, tag: string) {
   const tags = parseTags(text)
-  return tags.includes(tag) ? formatTags(tags) : formatTags([...tags, tag])
+  const added = parseTags(tag).filter((t) => !tags.includes(t))
+  return formatTags([...tags, ...added])
 }
+
+export const removeTag = (text: string, tag: string) => formatTags(parseTags(text).filter((t) => t !== tag))
+
+/** Adds the tag, or removes it if it's already there (the quick-pick chips). */
+export const toggleTag = (text: string, tag: string) =>
+  parseTags(text).includes(tag) ? removeTag(text, tag) : addTag(text, tag)

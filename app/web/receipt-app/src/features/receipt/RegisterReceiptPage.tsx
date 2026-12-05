@@ -17,7 +17,6 @@ export function RegisterReceiptPage() {
       <Link to="/receipts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> All receipts
       </Link>
-      <h1 className="text-2xl font-semibold">New receipt</h1>
       <ReceiptForm
         receipt={receipt}
         onSave={async (saved) => {

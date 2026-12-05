@@ -12,9 +12,11 @@ import {
   monthLabel,
   monthRange,
   parseTags,
+  removeTag,
   shiftMonth,
   sortNewestFirst,
   sumTotals,
+  toggleTag,
 } from './receipts'
 
 describe('date ranges (to is exclusive)', () => {
@@ -101,5 +103,9 @@ describe('tags', () => {
     expect(addTag('shop', 'bar')).toBe('shop;bar')
     expect(addTag('shop;bar', 'bar')).toBe('shop;bar')
     expect(addTag('', 'bar')).toBe('bar')
+    expect(addTag('shop', ' Gifts ')).toBe('shop;gifts')
+    expect(removeTag('shop;bar;food', 'bar')).toBe('shop;food')
+    expect(toggleTag('shop;bar', 'bar')).toBe('shop')
+    expect(toggleTag('shop', 'bar')).toBe('shop;bar')
   })
 })

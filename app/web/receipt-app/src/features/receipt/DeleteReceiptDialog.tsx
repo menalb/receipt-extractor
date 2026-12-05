@@ -1,4 +1,3 @@
-import { Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,25 +7,20 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
 
-export function DeleteReceiptButton({ onConfirm, disabled }: { onConfirm: () => void; disabled?: boolean }) {
+/** Confirmation before deleting; opened from the receipt's ⋯ menu. */
+export function DeleteReceiptDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => void
+}) {
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button
-          type="button"
-          variant="destructive"
-          size="icon"
-          title="Delete receipt"
-          aria-label="Delete receipt"
-          disabled={disabled}
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      </AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this receipt?</AlertDialogTitle>
