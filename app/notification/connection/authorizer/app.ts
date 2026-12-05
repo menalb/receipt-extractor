@@ -1,74 +1,72 @@
-// Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved.
-// SPDX-License-Identifier: MIT-0
+// WebSocket $connect authorizer: validates the Cognito id_token the SPA passes as ?idToken=
+// and, on success, puts the user's sub into the authorizer context as `userId`.
 
-// https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-route-keys-connect-disconnect.html
-// The $disconnect route is executed after the connection is closed.
-// The connection can be closed by the server or by the client. As the connection is already closed when it is executed, 
-// $disconnect is a best-effort event. 
-// API Gateway will try its best to deliver the $disconnect event to your integration, but it cannot guarantee delivery.
+import { APIGatewayAuthorizerResult, APIGatewayRequestAuthorizerHandler } from 'aws-lambda';
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
 
-import { APIGatewayRequestAuthorizerHandler } from "aws-lambda";
-import { CognitoJwtVerifier } from "aws-jwt-verify";
+const requireEnv = (name: string): string => {
+    const value = process.env[name];
+    if (!value) {
+        throw new Error(`Missing required environment variable ${name}`);
+    }
+    return value;
+};
 
+// Created once per execution environment so the JWKS it downloads is cached across invocations.
+const verifier = CognitoJwtVerifier.create({
+    userPoolId: requireEnv('USER_POOL_ID'),
+    tokenUse: 'id',
+    clientId: requireEnv('APP_CLIENT_ID'),
+});
 
-const UserPoolId = process.env.USER_POOL_ID;
-const AppClientId = process.env.APP_CLIENT_ID;
-
-export const lambdaHandler: APIGatewayRequestAuthorizerHandler = async (event, context) => {
+export const lambdaHandler: APIGatewayRequestAuthorizerHandler = async (event) => {
     // Never log the event, the token or its payload: the event carries the id_token in its
     // query string (?idToken=), and a logged token can be replayed until it expires.
-    console.log("Authorizing", event.methodArn);
+    console.log('Authorizing', event.methodArn);
+
+    const encodedToken = event.queryStringParameters?.idToken;
+    if (!encodedToken) {
+        console.log('No idToken in query string');
+        return denyAllPolicy();
+    }
 
     try {
-        const verifier = CognitoJwtVerifier.create({
-            userPoolId: UserPoolId,
-            tokenUse: "id",
-            clientId: AppClientId,
-        });
-
-        const encodedToken = event.queryStringParameters!.idToken!;
         const payload = await verifier.verify(encodedToken);
-        console.log("Token is valid for sub:", payload.sub);
-
-        return allowPolicy(event.methodArn, payload);
+        console.log('Token is valid for sub:', payload.sub);
+        return allowPolicy(event.methodArn, payload.sub);
     } catch (error) {
-        console.log("Token invalid", error.message);
+        console.log('Token invalid', error instanceof Error ? error.message : String(error));
         return denyAllPolicy();
     }
 };
 
-const denyAllPolicy = () => {
-    return {
-        principalId: "*",
-        policyDocument: {
-            Version: "2012-10-17",
-            Statement: [
-                {
-                    Action: "*",
-                    Effect: "Deny",
-                    Resource: "*",
-                },
-            ],
-        },
-    };
-};
+const denyAllPolicy = (): APIGatewayAuthorizerResult => ({
+    principalId: '*',
+    policyDocument: {
+        Version: '2012-10-17',
+        Statement: [
+            {
+                Action: '*',
+                Effect: 'Deny',
+                Resource: '*',
+            },
+        ],
+    },
+});
 
-const allowPolicy = (methodArn, idToken) => {
-    return {
-        principalId: idToken.sub,
-        policyDocument: {
-            Version: "2012-10-17",
-            Statement: [
-                {
-                    Action: "execute-api:Invoke",
-                    Effect: "Allow",
-                    Resource: methodArn,
-                },
-            ],
-        },
-        context: {
-            // set userId in the context
-            userId: idToken.sub,
-        },
-    };
-};
+const allowPolicy = (methodArn: string, sub: string): APIGatewayAuthorizerResult => ({
+    principalId: sub,
+    policyDocument: {
+        Version: '2012-10-17',
+        Statement: [
+            {
+                Action: 'execute-api:Invoke',
+                Effect: 'Allow',
+                Resource: methodArn,
+            },
+        ],
+    },
+    context: {
+        userId: sub,
+    },
+});
