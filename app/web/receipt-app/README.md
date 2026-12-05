@@ -24,6 +24,17 @@ npm run dev                  # http://localhost:5173 (signs in through Cognito, 
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
+## Deploy
+
+Hosted on AWS Amplify as the app `ReceiptsReactApp` (branch `main`), next to the Blazor app's
+`ReceiptsApp`. Like the Blazor app it is not connected to git: `./deploy.sh` runs the checks, builds
+with the values in `.env.local`, and uploads `dist/` as a manual deployment. It finds the Amplify
+app by name, so no IDs are kept in the repo.
+
+The SPA rewrite (any path without a file extension serves `index.html`) is set on the Amplify app.
+A new domain must also be added to the `receipts_react` Cognito app client's callback
+(`<origin>/auth/callback`) and sign-out (`<origin>/`) URLs.
+
 ## Dependencies
 
 New packages are added as of two weeks ago, so nothing freshly published lands in the lockfile:
