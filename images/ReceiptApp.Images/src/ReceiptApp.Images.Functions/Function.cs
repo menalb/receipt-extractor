@@ -6,7 +6,7 @@ using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.S3;
 using System.Threading.Tasks;
-using Amazon.DynamoDBv2;
+using Amazon.SimpleSystemsManagement;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class.
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -16,25 +16,38 @@ namespace ReceiptApp.Images.Functions
     public class Functions
     {
 
-        private readonly string BucketName = Environment.GetEnvironmentVariable("BucketName");
-        private readonly string ThumbnailsBucketName = Environment.GetEnvironmentVariable("ThumbnailsBucketName");
-
         private readonly IImagePresignedURLGateway _imageGateway;
 
         /// <summary>
-        /// Default constructor that Lambda will invoke.
+        /// Default constructor that Lambda will invoke. GetForUpload and GetImage share this class but
+        /// each only gets the environment variables it needs, so settings are read leniently here;
+        /// the Mongo store validates its own settings when GetImage first uses it.
         /// </summary>
         public Functions()
         {
-            var s3Client = new AmazonS3Client();
-            var dynamoDbClient = new AmazonDynamoDBClient();
-            _imageGateway = new S3ImagePresignedURLGateway(s3Client, BucketName, ThumbnailsBucketName, dynamoDbClient);
+            _imageGateway = new S3ImagePresignedURLGateway(
+                new AmazonS3Client(),
+                Env("BucketName"),
+                Env("ThumbnailsBucketName"),
+                new MongoReceiptImageStore(
+                    new AmazonSimpleSystemsManagementClient(),
+                    Env("MONGO_CONNECTION_STRING_PARAM"),
+                    Env("MONGO_DATABASE_NAME"),
+                    Env("MONGO_RECEIPTS_COLLECTION_NAME")));
         }
 
-        public Functions(IAmazonS3 s3Client, IAmazonDynamoDB dynamoDbClient)
+        public Functions(IAmazonS3 s3Client, IReceiptImageStore receiptImageStore)
         {
-            _imageGateway = new S3ImagePresignedURLGateway(s3Client, BucketName, ThumbnailsBucketName, dynamoDbClient);
+            _imageGateway = new S3ImagePresignedURLGateway(
+                s3Client, Env("BucketName"), Env("ThumbnailsBucketName"), receiptImageStore);
         }
+
+        private static string Env(string name) => Environment.GetEnvironmentVariable(name);
+
+        private static string GetUserId(APIGatewayProxyRequest request) =>
+            request?.RequestContext?.Authorizer?.Claims is { } claims && claims.TryGetValue("sub", out var sub)
+                ? sub
+                : null;
 
         /// <summary>
         /// Generates PreSigned URL for Image Upload
@@ -45,14 +58,11 @@ namespace ReceiptApp.Images.Functions
         {
             context.Logger.LogLine($"{nameof(GetForUpload)} Request\n");
 
-            if (request.RequestContext.Authorizer == null
-                ||
-                string.IsNullOrEmpty(request.RequestContext.Authorizer.Claims["sub"]))
+            var prefix = GetUserId(request);
+            if (string.IsNullOrEmpty(prefix))
             {
                 return MethodNotAllowed;
             }
-
-            var prefix = request.RequestContext.Authorizer.Claims["sub"];
 
             var key = $"{prefix}/{Guid.NewGuid()}.jpeg";
 
@@ -74,15 +84,18 @@ namespace ReceiptApp.Images.Functions
         {
             context.Logger.LogLine($"{nameof(GetImage)} Request\n");
 
-            if (request.RequestContext.Authorizer == null
-                ||
-                string.IsNullOrEmpty(request.RequestContext.Authorizer.Claims["sub"]))
+            var userId = GetUserId(request);
+            if (string.IsNullOrEmpty(userId))
             {
                 return MethodNotAllowed;
             }
 
-            var userId = request.RequestContext.Authorizer.Claims["sub"];
-            var receiptId = request.PathParameters["receiptid"];
+            if (request.PathParameters is null ||
+                !request.PathParameters.TryGetValue("receiptid", out var receiptId) ||
+                string.IsNullOrEmpty(receiptId))
+            {
+                return NotFound;
+            }
 
             try
             {

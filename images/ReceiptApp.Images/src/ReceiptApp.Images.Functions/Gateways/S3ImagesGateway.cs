@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Amazon.DynamoDBv2;
-using Amazon.DynamoDBv2.Model;
 using Amazon.S3;
 using Amazon.S3.Model;
 
@@ -11,17 +9,17 @@ namespace ReceiptApp.Images.Functions;
 public class S3ImagePresignedURLGateway : IImagePresignedURLGateway
 {
     private readonly IAmazonS3 _s3Client;
-    private readonly IAmazonDynamoDB _dynamoDBClient;
+    private readonly IReceiptImageStore _receiptImageStore;
     private readonly string _bucketName;
     private readonly string _thumbnailBucketName;
     private const string ContentType = "image/jpeg";
 
-    public S3ImagePresignedURLGateway(IAmazonS3 s3Client, string bucketName, string thumbnailBucketName, IAmazonDynamoDB dynamoDBClient)
+    public S3ImagePresignedURLGateway(IAmazonS3 s3Client, string bucketName, string thumbnailBucketName, IReceiptImageStore receiptImageStore)
     {
         _s3Client = s3Client;
         _bucketName = bucketName;
         _thumbnailBucketName = thumbnailBucketName;
-        _dynamoDBClient = dynamoDBClient;
+        _receiptImageStore = receiptImageStore;
     }
 
     public string GetUploadURL(string imageName)
@@ -40,7 +38,7 @@ public class S3ImagePresignedURLGateway : IImagePresignedURLGateway
 
     public async Task<GetImageURLResponse> GetImageURL(string userId, string receiptId)
     {
-        var key = await GetThumbnailPath(userId, receiptId);
+        var key = await _receiptImageStore.GetThumbnailPathAsync(userId, receiptId);
 
         if(string.IsNullOrEmpty(key))
         {
@@ -60,29 +58,5 @@ public class S3ImagePresignedURLGateway : IImagePresignedURLGateway
 
         var url = _s3Client.GetPreSignedURL(s3Params);
         return new(key, url);
-    }
-
-    private async Task<string> GetThumbnailPath(string userId, string receiptId)
-    {
-        var get = new GetItemRequest
-        {
-            TableName = "receipts-items",
-            Key = new Dictionary<string, AttributeValue>
-            {
-                {"user_id", new AttributeValue { S =  userId }},
-                {"receipt_id", new AttributeValue { S =  receiptId }}
-            },
-            ProjectionExpression = "image",
-        };
-
-        var raw = await _dynamoDBClient.GetItemAsync(get);
-
-        if (raw.Item.Count == 0 || !raw.Item.ContainsKey("image"))
-        {
-            return null;
-        }
-
-        var image = raw.Item["image"].M;
-        return image.ContainsKey("thumbnail") ? image["thumbnail"].S : string.Empty;
     }
 }
