@@ -1,0 +1,87 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { details, summary } from '@/test/fixtures'
+import { renderRoute } from '@/test/render'
+import { API, server } from '@/test/server'
+import { ReceiptsPage } from './ReceiptsPage'
+
+const receipts = [
+  summary({ id: 'coop', shop: 'Coop', tags: ['shop'], total: 42.1, day: '2026-11-03' }),
+  summary({ id: 'bar', shop: 'Bar Centrale', tags: ['bar'], total: 3.5, day: '2026-11-05' }),
+]
+
+function mockApi() {
+  const listRequests: URL[] = []
+  server.use(
+    http.get(`${API}/receipts`, ({ request }) => {
+      listRequests.push(new URL(request.url))
+      return HttpResponse.json({ receipts })
+    }),
+    http.get(`${API}/receipts/receipt/:id`, ({ params }) =>
+      HttpResponse.json({ receipt: details({ id: String(params.id), shop: { ...details().shop!, name: 'Coop' } }) }),
+    ),
+  )
+  return listRequests
+}
+
+const render = (url = '/receipts') =>
+  renderRoute(<ReceiptsPage />, {
+    path: '/receipts',
+    url,
+    extraRoutes: [{ path: '/receipt/:id', element: <p>Receipt page</p> }],
+  })
+
+describe('ReceiptsPage', () => {
+  it('lists receipts newest first, grouped by month with its total', async () => {
+    mockApi()
+    render()
+    const month = await screen.findByRole('region', { name: 'November 2026' })
+    const rows = within(month).getAllByRole('button')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining('Bar Centrale'),
+      expect.stringContaining('Coop'),
+    ])
+    expect(within(month).getByText(/45[.,]60/)).toBeInTheDocument()
+  })
+
+  it('asks the API for the last 30 days, or the chosen calendar month', async () => {
+    const requests = mockApi()
+    const user = userEvent.setup()
+    render()
+    await screen.findByText('Coop')
+    expect(requests[0].searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+    await user.type(screen.getByLabelText('Month'), '2026-02')
+    await waitFor(() =>
+      expect(requests.at(-1)?.search).toBe('?from=2026-02-01&to=2026-03-01'),
+    )
+  })
+
+  it('filters by search text', async () => {
+    mockApi()
+    const user = userEvent.setup()
+    render()
+    await screen.findByText('Coop')
+    await user.type(screen.getByLabelText('Search receipts'), 'centrale')
+    expect(screen.queryByText('Coop')).not.toBeInTheDocument()
+    expect(screen.getByText('Bar Centrale')).toBeInTheDocument()
+  })
+
+  it('opens the selected receipt beside the list on desktop, and puts it in the URL', async () => {
+    mockApi()
+    const user = userEvent.setup()
+    const { router } = render()
+    await user.click(await screen.findByText('Coop'))
+    expect(router.state.location.search).toBe('?receipt=coop')
+    expect(await screen.findByLabelText('Day')).toHaveValue('2026-11-05')
+  })
+
+  it('shows an error with a retry when the list fails', async () => {
+    server.use(http.get(`${API}/receipts`, () => new HttpResponse(null, { status: 500 })))
+    render()
+    expect(await screen.findByText(/Couldn.t load receipts/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})

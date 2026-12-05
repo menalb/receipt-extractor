@@ -1,0 +1,69 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router'
+import { AuthProvider } from '@/auth/AuthProvider'
+import { CALLBACK_PATH } from '@/auth/cognito'
+import { RequireAuth } from '@/auth/RequireAuth'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ReceiptNotificationsProvider } from '@/features/notifications/ReceiptNotifications'
+import { ReceiptPage } from '@/features/receipt/ReceiptPage'
+import { RegisterReceiptPage } from '@/features/receipt/RegisterReceiptPage'
+import { ReceiptsPage } from '@/features/receipts/ReceiptsPage'
+import { AppLayout } from '@/layout/AppLayout'
+import { FullPageMessage } from '@/layout/FullPageMessage'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 },
+  },
+})
+
+function Root() {
+  return (
+    <AuthProvider>
+      <Outlet />
+    </AuthProvider>
+  )
+}
+
+function SignedInApp() {
+  return (
+    <RequireAuth>
+      <ReceiptNotificationsProvider>
+        <AppLayout />
+      </ReceiptNotificationsProvider>
+    </RequireAuth>
+  )
+}
+
+const routes = [
+  {
+    element: <Root />,
+    children: [
+      { path: CALLBACK_PATH, element: <FullPageMessage title="Signing in…" busy /> },
+      {
+        element: <SignedInApp />,
+        children: [
+          { index: true, element: <Navigate to="/receipts" replace /> },
+          { path: 'receipts', element: <ReceiptsPage /> },
+          { path: 'receipt/:receiptId', element: <ReceiptPage /> },
+          { path: 'register-receipt', element: <RegisterReceiptPage /> },
+          { path: '*', element: <FullPageMessage title="Page not found" /> },
+        ],
+      },
+    ],
+  },
+]
+
+const router = createBrowserRouter(routes)
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <RouterProvider router={router} />
+        <Toaster richColors position="top-center" />
+      </TooltipProvider>
+    </QueryClientProvider>
+  )
+}
