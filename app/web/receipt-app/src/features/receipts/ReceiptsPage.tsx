@@ -83,6 +83,7 @@ export function ReceiptsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
+        <title>Receipts</title>
         <h1 className="mr-auto text-2xl font-semibold tracking-tight">Receipts</h1>
         <Button
           size="icon"

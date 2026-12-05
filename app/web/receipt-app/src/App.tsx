@@ -5,11 +5,7 @@ import { CALLBACK_PATH } from '@/auth/cognito'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { OverviewPage } from '@/features/overview/OverviewPage'
 import { ReceiptNotificationsProvider } from '@/features/notifications/ReceiptNotifications'
-import { ReceiptPage } from '@/features/receipt/ReceiptPage'
-import { RegisterReceiptPage } from '@/features/receipt/RegisterReceiptPage'
-import { ReceiptsPage } from '@/features/receipts/ReceiptsPage'
 import { AppLayout } from '@/layout/AppLayout'
 import { FullPageMessage } from '@/layout/FullPageMessage'
 
@@ -45,10 +41,17 @@ const routes = [
       {
         element: <SignedInApp />,
         children: [
-          { index: true, element: <OverviewPage /> },
-          { path: 'receipts', element: <ReceiptsPage /> },
-          { path: 'receipt/:receiptId', element: <ReceiptPage /> },
-          { path: 'register-receipt', element: <RegisterReceiptPage /> },
+          // Each page is its own chunk, loaded when first visited.
+          { index: true, lazy: () => import('@/features/overview/OverviewPage').then((m) => ({ Component: m.OverviewPage })) },
+          { path: 'receipts', lazy: () => import('@/features/receipts/ReceiptsPage').then((m) => ({ Component: m.ReceiptsPage })) },
+          {
+            path: 'receipt/:receiptId',
+            lazy: () => import('@/features/receipt/ReceiptPage').then((m) => ({ Component: m.ReceiptPage })),
+          },
+          {
+            path: 'register-receipt',
+            lazy: () => import('@/features/receipt/RegisterReceiptPage').then((m) => ({ Component: m.RegisterReceiptPage })),
+          },
           { path: '*', element: <FullPageMessage title="Page not found" /> },
         ],
       },

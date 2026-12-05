@@ -58,6 +58,7 @@ export function OverviewPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
+      <title>Overview · Receipts</title>
       <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
       <MonthStepper
         month={month}

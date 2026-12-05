@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ChevronDown, Ellipsis, FileSpreadsheet, LoaderCircle, Plus, Save, Trash2 } from 'lucide-react'
+import { ChevronDown, CircleCheck, Ellipsis, FileSpreadsheet, LoaderCircle, Plus, Save, Trash2, TriangleAlert } from 'lucide-react'
 import { useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
 import { toast } from 'sonner'
 import type { ReceiptDetails } from '@/api/types'
@@ -287,7 +287,13 @@ function ItemsTotal({ control }: { control: Control<ReceiptFormValues> }) {
   const matches = total != null && round2(total) === sum
 
   return (
-    <p className={cn('mt-1 text-sm', matches ? 'text-emerald-600' : 'text-amber-600')}>
+    <p
+      className={cn(
+        'mt-1 flex items-center gap-1.5 text-sm',
+        matches ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400',
+      )}
+    >
+      {matches ? <CircleCheck className="size-4 shrink-0" aria-hidden /> : <TriangleAlert className="size-4 shrink-0" aria-hidden />}
       Items add up to {formatMoney(sum)}
       {!matches && total != null && ` (${formatMoney(round2(total - sum))} difference)`}
     </p>

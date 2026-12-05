@@ -20,14 +20,14 @@ describe('ReceiptForm', () => {
     expect(screen.getByLabelText('Day')).toHaveValue('2026-11-05')
     expect(screen.getByLabelText('Name')).toHaveValue('Bar Centrale')
     expect(screen.getByLabelText('Item 2 name')).toHaveValue('Brioche')
-    expect(screen.getByText(/Items add up to/)).toHaveClass('text-emerald-600')
+    expect(screen.getByText(/Items add up to/)).toHaveClass('text-emerald-700')
   })
 
   it('flags a total that differs from the items', async () => {
     const { user } = setup()
     await user.clear(screen.getByLabelText('Total (€)'))
     await user.type(screen.getByLabelText('Total (€)'), '5')
-    expect(screen.getByText(/Items add up to/)).toHaveClass('text-amber-600')
+    expect(screen.getByText(/Items add up to/)).toHaveClass('text-amber-700')
     expect(screen.getByText(/difference/)).toBeInTheDocument()
   })
 

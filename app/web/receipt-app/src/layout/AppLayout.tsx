@@ -34,6 +34,12 @@ export function AppLayout() {
 
   return (
     <div className="min-h-svh bg-background">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-full bg-primary px-4 py-2 font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
           <Link to="/" viewTransition className="flex items-center gap-2 font-semibold tracking-tight">
@@ -68,7 +74,10 @@ export function AppLayout() {
       </header>
 
       <main
+        id="main"
+        tabIndex={-1}
         className={cn(
+          'outline-none',
           'mx-auto max-w-7xl px-4 pt-4 md:pt-6 md:pb-10',
           showBottomNav && 'pb-[calc(6rem+env(safe-area-inset-bottom))]',
         )}

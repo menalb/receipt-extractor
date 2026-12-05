@@ -35,6 +35,7 @@ export function MonthStepper({
       <div className="relative min-w-0 flex-1 text-center">
         <button
           type="button"
+          aria-label={`Choose month (showing ${month ? monthLabel(month) : 'last 30 days'})`}
           onClick={() => {
             const input = picker.current
             if (!input) return

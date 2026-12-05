@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
+import { BackButton } from '@/components/BackButton'
 import { ReceiptEditor } from './ReceiptEditor'
 
 /** Full-page editor (used on small screens, and for direct links). */
@@ -9,9 +9,8 @@ export function ReceiptPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link to="/receipts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> All receipts
-      </Link>
+      <title>Receipt · Receipts</title>
+      <BackButton />
       <ReceiptEditor key={receiptId} receiptId={receiptId} onDeleted={() => navigate('/receipts')} />
     </div>
   )
