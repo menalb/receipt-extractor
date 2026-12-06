@@ -15,6 +15,7 @@ export function RegisterReceiptPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <title>New receipt · Receipts</title>
+      <h1 className="sr-only">New receipt</h1>
       <BackButton />
       <ReceiptForm
         receipt={receipt}

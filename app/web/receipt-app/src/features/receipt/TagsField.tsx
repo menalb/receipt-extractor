@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Toggle } from '@/components/ui/toggle'
 import { addTag, DEFAULT_TAGS, parseTags, removeTag, toggleTag } from '@/lib/receipts'
 import { TAG_ICONS } from '@/lib/tagIcons'
@@ -31,7 +32,7 @@ export function TagsField({ id, value, onChange }: { id: string; value: string; 
               key={tag}
               pressed={tags.includes(tag)}
               onPressedChange={() => onChange(toggleTag(value, tag))}
-              className="h-10 rounded-full border px-3.5 capitalize md:h-9 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+              className="h-10 rounded-full border border-input px-3.5 capitalize md:h-9 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
             >
               <Icon className="text-brand-soft group-data-[state=on]/toggle:text-primary-foreground" aria-hidden />
               {tag}
@@ -55,6 +56,9 @@ export function TagsField({ id, value, onChange }: { id: string; value: string; 
           </span>
         ))}
       </div>
+      <Label htmlFor={id} className="sr-only">
+        Add a tag
+      </Label>
       <div className="flex gap-2">
         <Input
           id={id}

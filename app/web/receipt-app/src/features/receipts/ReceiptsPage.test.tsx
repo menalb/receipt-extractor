@@ -118,6 +118,8 @@ describe('ReceiptsPage', () => {
     const month = screen.getByRole('region', { name: 'November 2026' })
     expect(within(month).queryByText('Coop')).not.toBeInTheDocument()
     expect(router.state.location.search).toBe('')
+    // The editor and its ⋯ button are gone: focus continues from the page heading, not <body>.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Receipts' })).toHaveFocus())
     answer(new HttpResponse(null, { status: 200 }))
   })
 
@@ -136,6 +138,13 @@ describe('ReceiptsPage', () => {
 
     const month = await screen.findByRole('region', { name: 'November 2026' })
     expect(await within(month).findByText('Coop')).toBeInTheDocument()
+  })
+
+  it('announces loading as a status', async () => {
+    mockApi()
+    render()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading receipts…')
+    await screen.findAllByText('Coop')
   })
 
   it('shows an error with a retry when the list fails', async () => {

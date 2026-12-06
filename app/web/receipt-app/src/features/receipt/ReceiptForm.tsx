@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode, type RefObject } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ChevronDown, CircleCheck, Ellipsis, FileSpreadsheet, LoaderCircle, Plus, Save, Trash2, TriangleAlert } from 'lucide-react'
 import { useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
@@ -36,6 +36,8 @@ interface ReceiptFormProps {
   photo?: ReactNode
   /** Extra ⋯ menu entries (e.g. delete) for an existing receipt. */
   menuItems?: ReactNode
+  /** The ⋯ button, for returning focus to it from dialogs its menu opens. */
+  menuButtonRef?: RefObject<HTMLButtonElement | null>
 }
 
 const SHOP_DETAILS = [
@@ -47,7 +49,7 @@ const SHOP_DETAILS = [
   ['vat', 'VAT no.'],
 ] as const
 
-export function ReceiptForm({ receipt, onSave, photo, menuItems }: ReceiptFormProps) {
+export function ReceiptForm({ receipt, onSave, photo, menuItems, menuButtonRef }: ReceiptFormProps) {
   const formId = useId()
   const form = useForm<ReceiptFormValues>({
     resolver: zodResolver(receiptFormSchema),
@@ -93,7 +95,7 @@ export function ReceiptForm({ receipt, onSave, photo, menuItems }: ReceiptFormPr
         </div>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="icon" className="rounded-full" aria-label="More actions">
+            <Button ref={menuButtonRef} type="button" size="icon" className="rounded-full" aria-label="More actions">
               <Ellipsis aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -135,8 +137,18 @@ export function ReceiptForm({ receipt, onSave, photo, menuItems }: ReceiptFormPr
         <div className="grid gap-3 sm:grid-cols-[7rem_1fr] sm:items-center">
           <Label htmlFor={fieldId('day')}>Day</Label>
           <div>
-            <Input id={fieldId('day')} type="date" aria-invalid={!!formState.errors.day} {...register('day')} />
-            {formState.errors.day && <p className="mt-1 text-sm text-destructive">{formState.errors.day.message}</p>}
+            <Input
+              id={fieldId('day')}
+              type="date"
+              aria-invalid={!!formState.errors.day}
+              aria-describedby={formState.errors.day ? fieldId('day-error') : undefined}
+              {...register('day')}
+            />
+            {formState.errors.day && (
+              <p id={fieldId('day-error')} className="mt-1 text-sm text-destructive">
+                {formState.errors.day.message}
+              </p>
+            )}
           </div>
 
           <Label htmlFor={fieldId('total')}>Total (€)</Label>

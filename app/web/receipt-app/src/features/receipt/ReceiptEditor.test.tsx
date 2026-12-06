@@ -43,6 +43,25 @@ describe('ReceiptEditor', () => {
     expect(screen.queryByRole('button', { name: 'Show photo' })).not.toBeInTheDocument()
   })
 
+  it('returns focus to the ⋯ button when the delete dialog is cancelled (WCAG 2.4.3)', async () => {
+    mockApi({ photo: false })
+    const user = userEvent.setup()
+    renderRoute(<ReceiptEditor receiptId="r-1" onDeleted={() => {}} />)
+
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /Delete receipt/ }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus())
+  })
+
+  it('announces loading as a status', async () => {
+    mockApi({ photo: false })
+    renderRoute(<ReceiptEditor receiptId="r-1" onDeleted={() => {}} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading receipt…')
+    await screen.findByRole('heading', { name: 'Bar Centrale' })
+  })
+
   it('deletes from the ⋯ menu after confirming', async () => {
     const { deleted } = mockApi({ photo: false })
     const onDeleted = vi.fn()

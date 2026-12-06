@@ -57,14 +57,17 @@ function ChartContainer({
 }) {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
+  const container = React.useRef<HTMLDivElement>(null)
+  useUntabbablePortalLayers(container)
 
   return (
     <ChartContext.Provider value={{ config }}>
       <div
+        ref={container}
         data-slot="chart"
         data-chart={chartId}
         className={cn(
-          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden [&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-offset-2 [&_.recharts-surface:focus-visible]:outline-solid [&_.recharts-surface:focus-visible]:outline-ring",
           className
         )}
         {...props}
@@ -78,6 +81,25 @@ function ChartContainer({
       </div>
     </ChartContext.Provider>
   )
+}
+
+const PORTAL_LAYERS = 'g[class*="recharts-zIndex-layer"]:not([tabindex])'
+
+/**
+ * Recharts 3 draws layers into <g> elements through React portals. React puts focus listeners on every portal
+ * container, and Chrome makes an SVG element with focus listeners focusable, so each layer became an invisible
+ * Tab stop inside the chart. Take them out of the tab order: the chart itself (the svg) stays the one stop.
+ */
+function useUntabbablePortalLayers(container: React.RefObject<HTMLDivElement | null>) {
+  React.useEffect(() => {
+    const root = container.current
+    if (!root) return
+    const fix = () => root.querySelectorAll(PORTAL_LAYERS).forEach((g) => g.setAttribute("tabindex", "-1"))
+    fix()
+    const observer = new MutationObserver(fix)
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [container])
 }
 
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {

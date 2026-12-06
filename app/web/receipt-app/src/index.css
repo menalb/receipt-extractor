@@ -68,7 +68,8 @@
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
     --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
+    /* Control borders (inputs, unpressed toggles): ≥ 3:1 against background and card (WCAG 1.4.11). */
+    --input: oklch(0.64 0 0);
     --ring: #fd7e14;
     --brand-soft: #f8bb86;
     /* Emphasised bar (selected month): validated against --brand-soft in both modes. */
@@ -107,7 +108,7 @@
       --accent-foreground: oklch(0.985 0 0);
       --destructive: oklch(0.704 0.191 22.216);
       --border: oklch(1 0 0 / 10%);
-      --input: oklch(1 0 0 / 15%);
+      --input: oklch(0.55 0 0);
       --ring: #fd7e14;
       --brand-soft: #f8bb86;
       /* Emphasised bar (selected month): validated against --brand-soft in both modes. */
@@ -137,9 +138,20 @@
     }
   html {
     @apply font-sans;
+    /* Keep focused/scrolled-to elements clear of the sticky app bar and the bottom tab bar / Save bar (WCAG 2.4.11). */
+    scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
     color-scheme: light dark;
     -webkit-tap-highlight-color: transparent;
     }
+}
+/* The receipts list also has a sticky search bar and month headers under the app bar. */
+html:has([data-sticky-search]) {
+  scroll-padding-top: calc(10rem + env(safe-area-inset-top));
+}
+/* Page headings get focus on route changes (programmatic, not a control): no focus ring. */
+main h1[tabindex='-1']:focus {
+  outline: none;
 }
 /* Page changes cross-fade (React Router viewTransition); off for reduced motion. */
 ::view-transition-old(root),

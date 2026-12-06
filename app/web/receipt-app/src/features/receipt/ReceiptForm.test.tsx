@@ -57,7 +57,7 @@ describe('ReceiptForm', () => {
 
     await user.click(screen.getByRole('button', { name: /bar/i, pressed: true }))
     await user.click(screen.getByRole('button', { name: 'Remove tag work' }))
-    await user.type(screen.getByPlaceholderText('Add a tag'), 'Gifts{Enter}')
+    await user.type(screen.getByLabelText('Add a tag'), 'Gifts{Enter}')
     expect(screen.getByRole('button', { name: 'Remove tag gifts' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Save/ }))
@@ -82,6 +82,7 @@ describe('ReceiptForm', () => {
     await user.clear(screen.getByLabelText('Day'))
     await user.click(screen.getByRole('button', { name: /Save/ }))
     expect(await screen.findByText('Day is required')).toBeInTheDocument()
+    expect(screen.getByLabelText('Day')).toHaveAccessibleDescription('Day is required')
     expect(onSave).not.toHaveBeenCalled()
   })
 

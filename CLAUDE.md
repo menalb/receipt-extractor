@@ -139,17 +139,13 @@ xUnit + Moq for .NET, jest + ts-jest for the authorizer, Vitest + Testing Librar
 
 - [ ] **Retire the Blazor app** (the React app is at parity and live): delete the Amplify app `ReceiptsApp` (`d217t1ub1ttl70`), the `app/web/ReceiptApp` code, and the `receipts_ui` Cognito app client (this also retires the implicit flow); then drop the legacy notes above.
 - [ ] **Cold starts:** the delete Lambda (Queries) took ~9 s on a cold call (measured 2026-12-05), mostly the SSM fetch + new Mongo connection; other rarely used Lambdas (e.g. the Commands save) likely behave the same — measure first. Options: more memory (256 → 1024 MB, also more CPU) or SnapStart. Backend deploy; needs an explicit go-ahead.
-- [ ] **WCAG 2.2 AA fixes (React app)** — from the audit of 2026-12-05 (phone + desktop, light + dark, keyboard; text contrast already passes everywhere). Fix each with a test, then do a VoiceOver pass on the phone:
-  - [ ] 2.4.11 Focus Not Obscured: focused fields/rows end up fully under the sticky Save bar (editor) and the bottom tab bar (list) → `scroll-padding-top/bottom` clear of the sticky bars.
-  - [ ] 1.4.11 Non-text Contrast: input/textarea/unpressed tag-chip borders are 1.26:1 (light) / ~1.5:1 (dark) → darker `--input` in both themes (≥ 3:1).
-  - [ ] 2.4.7 Focus Visible: list/latest-receipt rows only get a faint background on focus; the charts (`role="application"` SVG) show no focus → visible ring.
-  - [ ] 4.1.2 / 3.3.2: the "Add a tag" input has only a placeholder → real label.
-  - [ ] 2.4.3 Focus Order: closing the delete dialog (opened from the ⋯ menu) drops focus to `<body>` → return it to the ⋯ button; opening the add sheet leaves focus on the + outside it → move into the sheet.
-  - [ ] 2.4.4 / 3.2.4: brand link "Receipts" goes to `/` while the nav link "Receipts" goes to `/receipts` → name it e.g. "Receipts home".
-  - [ ] 4.1.3 Status Messages: loading skeletons use `aria-label` on a plain div (not announced) → `role="status"` + sr-only text.
-  - [ ] 1.1.1 / 4.1.2: charts have no accessible name → title/label (Overview already has an sr-only table).
-  - [ ] 1.3.1: "Day is required" not linked to its input (`aria-describedby`); stat tiles' label/value not associated (`<dl>`).
-  - [ ] Minor: "See all" link 62×20 → ≥ 24px tall; move focus to the page `<h1>` on route change; avatar button shows "M" but is named "Account" (2.5.3); not yet tested: 320px reflow / 400% zoom, text spacing (1.4.12), real screen reader.
+- [ ] **WCAG 2.2 AA (React app)** — the audit of 2026-12-05 found issues; all were fixed on 2026-12-06 with tests (border contrast and scroll padding are checked in `src/test/accessibility-css.test.ts`). Checked in Chrome on 2026-12-06 (dark mode, desktop + a 390px frame); still to do: a look in light mode, a **VoiceOver pass on the phone**, 320px reflow / 400% zoom, and text spacing (1.4.12). Conventions that came out of it:
+  - Input borders use `--input`, which must stay ≥ 3:1 against background and card in both themes; dark input/outline-button fills use `bg-white/5`, not `bg-input/…`.
+  - `html` `scroll-padding` keeps focus clear of the sticky bars; the receipts list opts into a taller top via `data-sticky-search`.
+  - `AppLayout` focuses the page `<h1>` (or `<main>`) when the path changes, so every page needs an `<h1>` (sr-only on the editor pages).
+  - Loading skeletons are `role="status"` with sr-only text; charts get `title`/`desc` and a visible focus outline (`chart.tsx`).
+  - Recharts 3 renders layers into `<g>` portal containers that Chrome makes tabbable (React puts focus listeners on portal roots): `ChartContainer` sets `tabindex="-1"` on them so each chart is one Tab stop.
+  - Dialogs opened from a menu item return focus to the menu's button (`DeleteReceiptDialog` `returnFocusTo`).
 - [ ] **Price tracker feature** — track an item's price over time (e.g. espresso), proven by a one-off read-only analysis on 2026-12-05: espresso at the regular bar €1.20 → €1.30 (17 Jun 2024) → €1.40 (13 Feb 2026); Conad Classico pack €3.75 → €6.25. Matching rules come from that analysis:
   - **Name parser (C#, shared, unit-tested with synthetic examples):** normalise (upper-case, strip accents È/É→E, drop `'` `’` `*`, collapse spaces), strip VAT tails (`10%`, `10,00%`, `22.00%`), parse quantities (`1 X Caffe`, `2 CAFFE'`, `4 CAFE`, `3 X E 1.20`) and unit prices written in the name (`CAFFE 1.40` at €5.60 → 4 × €1.40). Variants like ORZO / DECA / MAC. / AMERICANO / CAFFETTERIA are separate spellings, not the same product.
   - **Backend (Queries, read-only; routes added to `app/api` + `deploy.sh`):** `GET /items/search?q=` → the user's distinct normalised spellings with counts and price ranges; `GET /items/prices?keys=` → matching lines (day, shop, receiptId, raw text, qty, unit price). Scans only the user's items at query time (no migration; ~2.3k receipts is fine); if it gets slow, store a normalised name on write.

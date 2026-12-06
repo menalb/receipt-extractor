@@ -75,18 +75,18 @@ export function OverviewPage() {
         <OverviewSkeleton />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="col-span-2 rounded-xl border bg-card p-4">
-              <p className="text-sm text-muted-foreground">Spent in {monthLabel(month)}</p>
-              <p className="text-4xl font-semibold tracking-tight tabular-nums">{formatMoney(stats.spent)}</p>
+              <dt className="text-sm text-muted-foreground">Spent in {monthLabel(month)}</dt>
+              <dd className="text-4xl font-semibold tracking-tight tabular-nums">{formatMoney(stats.spent)}</dd>
               <Delta change={stats.change} previousMonth={monthLabel(shiftMonth(month, -1)).split(' ')[0]} />
             </div>
             <StatTile label="Receipts" value={String(stats.these.length)} />
             <StatTile label="Average receipt" value={formatMoney(stats.average)} />
-          </div>
+          </dl>
 
           <Card title="Last 12 months" detail="Tap a month to see its receipts">
-            <Suspense fallback={<Skeleton className="h-44 w-full" />}>
+            <Suspense fallback={<Skeleton className="h-44 w-full" aria-hidden />}>
               <TrendChart data={stats.trend} selected={month} onSelectMonth={openMonth} />
             </Suspense>
             <table className="sr-only">
@@ -137,7 +137,7 @@ export function OverviewPage() {
               <Link
                 to={`/receipts?month=${month}`}
                 viewTransition
-                className="inline-flex items-center gap-0.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                className="-my-1 inline-flex min-h-8 items-center gap-0.5 rounded-md px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
               >
                 See all <ChevronRight className="size-4" aria-hidden />
               </Link>
@@ -150,7 +150,7 @@ export function OverviewPage() {
                     <button
                       type="button"
                       onClick={() => openReceipt(r)}
-                      className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted"
+                      className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted"
                     >
                       <TagIcon tags={r.tags} />
                       <span className="min-w-0 flex-1">
@@ -200,19 +200,19 @@ function Card({
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tracking-tight tabular-nums">{value}</dd>
     </div>
   )
 }
 
 /** Change vs the previous month. Spending more is the unwelcome direction, so up is amber and down is green. */
 function Delta({ change, previousMonth }: { change: { delta: number; percent: number | null }; previousMonth: string }) {
-  if (change.delta === 0) return <p className="mt-1 text-sm text-muted-foreground">Same as {previousMonth}</p>
+  if (change.delta === 0) return <dd className="mt-1 text-sm text-muted-foreground">Same as {previousMonth}</dd>
   const up = change.delta > 0
   const Icon = up ? TrendingUp : TrendingDown
   return (
-    <p
+    <dd
       className={cn(
         'mt-1 flex items-center gap-1.5 text-sm font-medium',
         up ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400',
@@ -223,7 +223,7 @@ function Delta({ change, previousMonth }: { change: { delta: number; percent: nu
       {formatMoney(Math.abs(change.delta))}
       {change.percent !== null && ` (${up ? '+' : '−'}${Math.abs(change.percent)}%)`}
       <span className="font-normal text-muted-foreground">vs {previousMonth}</span>
-    </p>
+    </dd>
   )
 }
 
@@ -270,7 +270,8 @@ function Empty() {
 
 function OverviewSkeleton() {
   return (
-    <div className="space-y-4" aria-label="Loading overview">
+    <div className="space-y-4" role="status">
+      <span className="sr-only">Loading overview…</span>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Skeleton className="col-span-2 h-28 rounded-xl" />
         <Skeleton className="h-20 rounded-xl md:h-28" />

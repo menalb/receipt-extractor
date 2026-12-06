@@ -31,6 +31,14 @@ const render = (url = '/?month=2026-11') =>
 const money = (text: string) => new RegExp(text.replace('.', '[.,]'))
 
 describe('OverviewPage', () => {
+  it('announces loading as a status', async () => {
+    mockApi()
+    render()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading overview…')
+    await screen.findByText(/Spent in November 2026/)
+  })
+
+
   it('asks once for the 12 months ending with the selected month', async () => {
     const requests = mockApi()
     render()
@@ -48,6 +56,13 @@ describe('OverviewPage', () => {
     expect(hero).toHaveTextContent('vs October')
     expect(screen.getByText('Receipts').nextSibling).toHaveTextContent('3')
     expect(screen.getByText('Average receipt').nextSibling).toHaveTextContent(money('21.17'))
+    // Label and value are associated as a description list (WCAG 1.3.1).
+    expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual([
+      'Spent in November 2026',
+      'Receipts',
+      'Average receipt',
+    ])
+    expect(screen.getByText('Receipts').nextSibling).toHaveRole('definition')
   })
 
   it('breaks the month down by tag and by shop, merging the same shop', async () => {

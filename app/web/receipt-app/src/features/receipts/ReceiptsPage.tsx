@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ChartColumn, CircleAlert, ReceiptText, RefreshCw, Search, SearchX, X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useReceipts } from '@/api/receipts'
@@ -44,6 +44,16 @@ export function ReceiptsPage() {
   const [search, setSearch] = useState('')
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [chartOpen, setChartOpen] = useState(() => readChartOpen())
+  const heading = useRef<HTMLHeadingElement>(null)
+  const justDeleted = useRef(false)
+
+  // The deleted receipt's editor (and its ⋯ button) is gone: continue from the page heading, not <body>.
+  useEffect(() => {
+    if (justDeleted.current && !selectedId) {
+      justDeleted.current = false
+      heading.current?.focus()
+    }
+  }, [selectedId])
 
   const range = useMemo(() => (month ? monthRange(month) : lastThirtyDays()), [month])
   const { data, isPending, isError, refetch, isFetching } = useReceipts(range)
@@ -84,7 +94,9 @@ export function ReceiptsPage() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <title>Receipts</title>
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">Receipts</h1>
+        <h1 ref={heading} tabIndex={-1} className="mr-auto text-2xl font-semibold tracking-tight">
+          Receipts
+        </h1>
         <Button
           size="icon"
           className="rounded-full"
@@ -114,10 +126,12 @@ export function ReceiptsPage() {
               <Collapsible open={chartOpen} onOpenChange={toggleChart} className="rounded-xl border bg-card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm text-muted-foreground">Spent</p>
-                    <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                      {formatMoney(sumTotals(receipts))}
-                    </p>
+                    <dl>
+                      <dt className="text-sm text-muted-foreground">Spent</dt>
+                      <dd className="text-3xl font-semibold tracking-tight tabular-nums">
+                        {formatMoney(sumTotals(receipts))}
+                      </dd>
+                    </dl>
                     <p className="text-sm text-muted-foreground">
                       {receipts.length} {receipts.length === 1 ? 'receipt' : 'receipts'}
                     </p>
@@ -131,7 +145,7 @@ export function ReceiptsPage() {
                   )}
                 </div>
                 <CollapsibleContent className="pt-4">
-                  <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+                  <Suspense fallback={<Skeleton className="h-48 w-full" aria-hidden />}>
                     <SpendingChart
                       data={totals}
                       selectedDay={selectedDay}
@@ -142,7 +156,7 @@ export function ReceiptsPage() {
               </Collapsible>
 
               {receipts.length > 0 && (
-                <div className={`sticky z-10 -mx-4 space-y-2 bg-background/90 px-4 py-2 backdrop-blur ${SEARCH_TOP}`}>
+                <div data-sticky-search className={`sticky z-10 -mx-4 space-y-2 bg-background/90 px-4 py-2 backdrop-blur ${SEARCH_TOP}`}>
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -192,9 +206,16 @@ export function ReceiptsPage() {
         </div>
 
         {isDesktop && (
-          <aside className="sticky top-20 max-h-[calc(100svh-6rem)] overflow-y-auto rounded-xl border bg-card p-4">
+          <aside className="sticky top-20 max-h-[calc(100svh-6rem)] scroll-pt-4 scroll-pb-20 overflow-y-auto rounded-xl border bg-card p-4">
             {selectedId ? (
-              <ReceiptEditor key={selectedId} receiptId={selectedId} onDeleted={() => updateParams({ receipt: null })} />
+              <ReceiptEditor
+                key={selectedId}
+                receiptId={selectedId}
+                onDeleted={() => {
+                  justDeleted.current = true
+                  updateParams({ receipt: null })
+                }}
+              />
             ) : (
               <EmptyState icon={ReceiptText} title="No receipt selected" detail="Pick one from the list to see and edit it here." />
             )}
@@ -235,7 +256,8 @@ function EmptyState({
 
 function ListSkeleton() {
   return (
-    <div className="space-y-4" aria-label="Loading receipts">
+    <div className="space-y-4" role="status">
+      <span className="sr-only">Loading receipts…</span>
       <Skeleton className="h-28 w-full rounded-xl" />
       <div className="divide-y rounded-xl border">
         {Array.from({ length: 5 }, (_, i) => (

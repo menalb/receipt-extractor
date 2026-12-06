@@ -1,7 +1,7 @@
-import type { ComponentType } from 'react'
+import { useEffect, useRef, type ComponentType } from 'react'
 import { LayoutDashboard, LogOut, Plus, ReceiptText } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
-import { Link, NavLink, Outlet, useMatch } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { signOut } from '@/auth/cognito'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,6 +31,7 @@ export function AppLayout() {
   const onReceipt = useMatch('/receipt/:receiptId')
   const onRegister = useMatch('/register-receipt')
   const showBottomNav = !onReceipt && !onRegister
+  useFocusHeadingOnNavigation()
 
   return (
     <div className="min-h-svh bg-background">
@@ -42,7 +43,12 @@ export function AppLayout() {
       </a>
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
-          <Link to="/" viewTransition className="flex items-center gap-2 font-semibold tracking-tight">
+          <Link
+            to="/"
+            viewTransition
+            aria-label="Receipts home"
+            className="flex items-center gap-2 font-semibold tracking-tight"
+          >
             <BrandMark />
             Receipts
           </Link>
@@ -90,6 +96,27 @@ export function AppLayout() {
   )
 }
 
+/**
+ * After a page change, move focus to the new page's <h1> (or to <main>) so keyboard and screen-reader
+ * users start at the top of the new content. Not on the first load, and not when only the query changes.
+ */
+function useFocusHeadingOnNavigation() {
+  const { pathname } = useLocation()
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const main = document.getElementById('main')
+    const heading = main?.querySelector<HTMLElement>('h1')
+    const target = heading ?? main
+    if (!target) return
+    if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1
+    target.focus()
+  }, [pathname])
+}
+
 function BrandMark() {
   return (
     <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -106,7 +133,7 @@ function AccountMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account">
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={username ? `Account ${username}` : 'Account'}>
           <span className="grid size-8 place-items-center rounded-full bg-brand-soft/40 text-sm font-semibold uppercase">
             {username.slice(0, 1) || '?'}
           </span>

@@ -20,7 +20,13 @@ export function SpendingChart({
 
   return (
     <ChartContainer config={chartConfig} className="aspect-auto h-48 w-full">
-      <BarChart data={data} accessibilityLayer margin={{ left: 0, right: 0 }}>
+      <BarChart
+        data={data}
+        accessibilityLayer
+        title="Spent per day"
+        desc="Bar chart. Use the arrow keys to move between days."
+        margin={{ left: 0, right: 0 }}
+      >
         <CartesianGrid vertical={false} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
         <YAxis tickLine={false} axisLine={false} width={40} />

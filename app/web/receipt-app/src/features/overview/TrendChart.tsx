@@ -21,7 +21,13 @@ export function TrendChart({
 }) {
   return (
     <ChartContainer config={chartConfig} className="aspect-auto h-44 w-full">
-      <BarChart data={data} accessibilityLayer margin={{ left: 0, right: 0, top: 4 }}>
+      <BarChart
+        data={data}
+        accessibilityLayer
+        title="Spent per month, last 12 months"
+        desc="Bar chart. Use the arrow keys to move between months."
+        margin={{ left: 0, right: 0, top: 4 }}
+      >
         <CartesianGrid vertical={false} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
         <YAxis tickLine={false} axisLine={false} width={36} tickFormatter={(v: number) => compact.format(v)} />

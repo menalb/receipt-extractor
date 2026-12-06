@@ -70,7 +70,7 @@ export function AddReceipt({ trigger }: { trigger?: ReactElement } = {}) {
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
       <DrawerTrigger asChild>{trigger ?? defaultTrigger}</DrawerTrigger>
       <DrawerContent>
         <DrawerHeader className="text-left">

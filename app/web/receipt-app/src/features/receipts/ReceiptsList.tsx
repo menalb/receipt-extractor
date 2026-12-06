@@ -39,7 +39,7 @@ export function ReceiptsList({
                     onClick={() => onSelect(r.id)}
                     aria-current={selected ? 'true' : undefined}
                     className={cn(
-                      'flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted',
+                      'flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted',
                       selected && 'bg-primary/10 hover:bg-primary/15',
                     )}
                   >

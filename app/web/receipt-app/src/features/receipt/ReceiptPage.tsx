@@ -10,6 +10,7 @@ export function ReceiptPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <title>Receipt · Receipts</title>
+      <h1 className="sr-only">Receipt</h1>
       <BackButton />
       <ReceiptEditor key={receiptId} receiptId={receiptId} onDeleted={() => navigate('/receipts')} />
     </div>

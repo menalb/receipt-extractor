@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CircleAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -16,10 +16,12 @@ export function ReceiptEditor({ receiptId, onDeleted }: { receiptId: string; onD
   const update = useUpdateReceipt()
   const remove = useDeleteReceipt()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
 
   if (isPending) {
     return (
-      <div className="space-y-4" aria-label="Loading receipt">
+      <div className="space-y-4" role="status">
+        <span className="sr-only">Loading receipt…</span>
         <div className="flex gap-3">
           <Skeleton className="h-20 w-16 rounded-lg" />
           <div className="flex-1 space-y-2">
@@ -50,6 +52,7 @@ export function ReceiptEditor({ receiptId, onDeleted }: { receiptId: string; onD
       <ReceiptForm
         receipt={receipt}
         photo={<ReceiptPhoto receiptId={receipt.id} />}
+        menuButtonRef={menuButton}
         onSave={async (saved) => {
           await update.mutateAsync(saved)
           toast.success('Receipt saved')
@@ -67,6 +70,7 @@ export function ReceiptEditor({ receiptId, onDeleted }: { receiptId: string; onD
       <DeleteReceiptDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
+        returnFocusTo={menuButton}
         onConfirm={() => {
           // Leave at once: the list already drops the receipt, the toast follows the API call.
           const deletion = remove.mutateAsync(receipt.id)

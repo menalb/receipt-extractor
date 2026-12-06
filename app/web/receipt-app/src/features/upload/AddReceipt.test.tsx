@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +75,9 @@ describe('AddReceipt on the phone', () => {
     const user = userEvent.setup()
     renderRoute(<AddReceipt />)
     await user.click(screen.getByRole('button', { name: /Add receipt/ }))
+
+    // Focus moves into the sheet instead of staying on the + behind it (WCAG 2.4.3).
+    await waitFor(() => expect(document.activeElement?.closest('[data-slot="drawer-content"]')).not.toBeNull())
 
     const options = screen.getAllByRole('button').filter((b) => b.closest('[data-slot="drawer-content"]'))
     expect(options.map((b) => b.textContent)).toEqual(['Take photo', 'Choose from gallery'])
