@@ -92,6 +92,32 @@ Resources:
             Resource:
             - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
 
+  SearchItemsApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::SearchItems"
+      Description: GET /items/search?q= (price tracker)
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
+  GetItemPricesApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: "ReceiptQueries::ReceiptQueries.Functions::GetItemPrices"
+      Description: GET /items/prices?key= (price tracker)
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action:
+            - ssm:GetParameter
+            Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
 Outputs:
   GetReceiptsApiFunctionArn:
     Value: !GetAtt GetReceiptsApiFunction.Arn
@@ -101,3 +127,7 @@ Outputs:
     Value: !GetAtt DeleteReceiptApiFunction.Arn
   GetJobsApiFunctionArn:
     Value: !GetAtt GetJobsApiFunction.Arn
+  SearchItemsApiFunctionArn:
+    Value: !GetAtt SearchItemsApiFunction.Arn
+  GetItemPricesApiFunctionArn:
+    Value: !GetAtt GetItemPricesApiFunction.Arn

@@ -37,6 +37,12 @@ Parameters:
   GetJobsLambdaArn:
     Type: String
     Description: Get Jobs Lambda ARN
+  SearchItemsLambdaArn:
+    Type: String
+    Description: Search Items Lambda ARN (price tracker)
+  GetItemPricesLambdaArn:
+    Type: String
+    Description: Get Item Prices Lambda ARN (price tracker)
 
 Globals:
   Api:
@@ -74,6 +80,8 @@ Resources:
                     - !Ref GetReceiptLambdaArn
                     - !Ref DeleteReceiptLambdaArn
                     - !Ref GetJobsLambdaArn
+                    - !Ref SearchItemsLambdaArn
+                    - !Ref GetItemPricesLambdaArn
   
   CognitoReceiptAuthorizer:
     Type: AWS::ApiGateway::Authorizer
@@ -473,6 +481,132 @@ Resources:
             method.response.header.Access-Control-Allow-Origin: true
           StatusCode: 200
   
+  # Price tracker (backend/Queries): GET /items/search?q=, GET /items/prices?key=…&key=…
+  ItemsResource:
+    Type: 'AWS::ApiGateway::Resource'
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !GetAtt Api.RootResourceId
+      PathPart: 'items'
+
+  ItemsSearchResource:
+    Type: 'AWS::ApiGateway::Resource'
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !Ref ItemsResource
+      PathPart: 'search'
+
+  ItemsPricesResource:
+    Type: 'AWS::ApiGateway::Resource'
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !Ref ItemsResource
+      PathPart: 'prices'
+
+  ItemsSearchMethodOptions:
+    Type: 'AWS::ApiGateway::Method'
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ItemsSearchResource
+      HttpMethod: OPTIONS
+      ApiKeyRequired: false
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'*'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: Empty
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - ResponseModels:
+            application/json: Empty
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          StatusCode: 200
+
+  ItemsSearchMethodGet:
+    Type: 'AWS::ApiGateway::Method'
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ItemsSearchResource
+      HttpMethod: GET
+      ApiKeyRequired: false
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoReceiptAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        Credentials: !GetAtt ReceiptsAPIGatewayRole.Arn
+        IntegrationHttpMethod: POST
+        Uri: !Sub
+          - "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${lambdaArn}/invocations"
+          - lambdaArn: !Ref SearchItemsLambdaArn
+      MethodResponses:
+        - ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          StatusCode: 200
+
+  ItemsPricesMethodOptions:
+    Type: 'AWS::ApiGateway::Method'
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ItemsPricesResource
+      HttpMethod: OPTIONS
+      ApiKeyRequired: false
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'*'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+            ResponseTemplates:
+              application/json: Empty
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - ResponseModels:
+            application/json: Empty
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          StatusCode: 200
+
+  ItemsPricesMethodGet:
+    Type: 'AWS::ApiGateway::Method'
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref ItemsPricesResource
+      HttpMethod: GET
+      ApiKeyRequired: false
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoReceiptAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        Credentials: !GetAtt ReceiptsAPIGatewayRole.Arn
+        IntegrationHttpMethod: POST
+        Uri: !Sub
+          - "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${lambdaArn}/invocations"
+          - lambdaArn: !Ref GetItemPricesLambdaArn
+      MethodResponses:
+        - ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+          StatusCode: 200
+
   UpdateReceiptLambdaApiGatewayInvoke:
     Type: AWS::Lambda::Permission
     Properties:

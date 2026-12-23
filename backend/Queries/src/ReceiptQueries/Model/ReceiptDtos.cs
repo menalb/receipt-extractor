@@ -94,6 +94,56 @@ public class ReceiptItemDto
     public decimal Price { get; set; }
 }
 
+// Price tracker (GET /items/search, GET /items/prices).
+
+public class ItemSearchResultDto
+{
+    [JsonPropertyName("spellings")]
+    public IEnumerable<ItemSpellingDto> Spellings { get; set; } = new List<ItemSpellingDto>();
+}
+
+public class ItemSpellingDto
+{
+    [JsonPropertyName("key")]
+    public string Key { get; set; }
+    [JsonPropertyName("count")]
+    public int Count { get; set; }
+    [JsonPropertyName("min_unit_price")]
+    public decimal MinUnitPrice { get; set; }
+    [JsonPropertyName("max_unit_price")]
+    public decimal MaxUnitPrice { get; set; }
+    [JsonPropertyName("last_day")]
+    public string LastDay { get; set; }
+}
+
+public class ItemPricesResultDto
+{
+    [JsonPropertyName("lines")]
+    public IEnumerable<ItemPriceLineDto> Lines { get; set; } = new List<ItemPriceLineDto>();
+}
+
+public class ItemPriceLineDto
+{
+    [JsonPropertyName("receipt_id")]
+    public string ReceiptId { get; set; }
+    [JsonPropertyName("day")]
+    public string Day { get; set; }
+    [JsonPropertyName("shop")]
+    public string Shop { get; set; }
+    [JsonPropertyName("raw_name")]
+    public string RawName { get; set; }
+    [JsonPropertyName("key")]
+    public string Key { get; set; }
+    [JsonPropertyName("quantity")]
+    public int Quantity { get; set; }
+    [JsonPropertyName("unit_price")]
+    public decimal UnitPrice { get; set; }
+    [JsonPropertyName("line_price")]
+    public decimal LinePrice { get; set; }
+    [JsonPropertyName("ambiguous")]
+    public bool Ambiguous { get; set; }
+}
+
 public class JobsResultDto
 {
     [JsonPropertyName("jobs")]

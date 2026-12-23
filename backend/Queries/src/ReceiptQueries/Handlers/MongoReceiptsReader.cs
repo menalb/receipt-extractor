@@ -25,6 +25,8 @@ public interface IReceiptsReader
     Task<ReceiptDocument> GetReceiptAsync(string userId, string receiptId);
     Task<bool> DeleteReceiptAsync(string userId, string receiptId);
     Task<IEnumerable<JobDocument>> GetJobsAsync(string userId);
+    /// <summary>All the user's receipts with only id, day, shop name and items - for the price tracker.</summary>
+    Task<IEnumerable<ReceiptDocument>> GetReceiptsWithItemsAsync(string userId);
 }
 
 public class MongoReceiptsReader : IReceiptsReader
@@ -112,6 +114,24 @@ public class MongoReceiptsReader : IReceiptsReader
 
         var result = await collection.DeleteOneAsync(filter);
         return result.DeletedCount > 0;
+    }
+
+    /// <summary>
+    /// Scans every receipt of the user (a few thousand at most), projected down to what price
+    /// matching needs. Matching runs on normalised names in code, so there is no name filter here.
+    /// </summary>
+    public async Task<IEnumerable<ReceiptDocument>> GetReceiptsWithItemsAsync(string userId)
+    {
+        var collection = await GetReceiptsCollectionAsync();
+
+        var filter = Builders<ReceiptDocument>.Filter.Eq(r => r.UserId, userId);
+        var projection = Builders<ReceiptDocument>.Projection
+            .Include(r => r.Id)
+            .Include(r => r.Day)
+            .Include("shop.name")
+            .Include(r => r.Items);
+
+        return await collection.Find(filter).Project<ReceiptDocument>(projection).ToListAsync();
     }
 
     public async Task<IEnumerable<JobDocument>> GetJobsAsync(string userId)
