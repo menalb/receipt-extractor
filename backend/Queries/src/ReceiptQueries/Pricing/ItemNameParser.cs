@@ -21,15 +21,17 @@ public record ParsedItem(string Key, int Quantity, decimal UnitPrice, bool Ambig
 /// </summary>
 public static class ItemNameParser
 {
+    // Digits are spelled [0-9], never \d: in .NET \d matches any Unicode digit (OCR does produce
+    // e.g. Arabic-Indic ones), which int/decimal.Parse with the invariant culture then rejects.
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
     // "10%", "10,00%", "22.00 %" at the end of the name.
-    private static readonly Regex VatTail = new(@"\s+\d{1,2}([.,]\d{1,2})?\s*%$", RegexOptions.Compiled);
+    private static readonly Regex VatTail = new(@"\s+[0-9]{1,2}([.,][0-9]{1,2})?\s*%$", RegexOptions.Compiled);
     // "3 X E 1.20" / "2X1,40": quantity times unit price, written anywhere in the name ("E" is a misread €).
-    private static readonly Regex QuantityTimesUnitPrice = new(@"\b(\d{1,3})\s*X\s*E?\s*(\d+[.,]\d{2})\b", RegexOptions.Compiled);
+    private static readonly Regex QuantityTimesUnitPrice = new(@"\b([0-9]{1,3})\s*X\s*E?\s*([0-9]+[.,][0-9]{2})\b", RegexOptions.Compiled);
     // "1 X CAFFE", "2 CAFFE": a quantity before the name.
-    private static readonly Regex LeadingQuantity = new(@"^(\d{1,2})\s*X?\s+(?=[A-Z])", RegexOptions.Compiled);
+    private static readonly Regex LeadingQuantity = new(@"^([0-9]{1,2})\s*X?\s+(?=[A-Z])", RegexOptions.Compiled);
     // "CAFFE 1.40": a unit price at the end of the name.
-    private static readonly Regex TrailingUnitPrice = new(@"\s(\d+[.,]\d{2})$", RegexOptions.Compiled);
+    private static readonly Regex TrailingUnitPrice = new(@"\s([0-9]+[.,][0-9]{2})$", RegexOptions.Compiled);
 
     private const decimal Tolerance = 0.01m;
 

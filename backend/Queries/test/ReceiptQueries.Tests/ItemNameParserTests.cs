@@ -120,6 +120,18 @@ public class ItemNameParserTests
         Assert.Equal(new ParsedItem("ACQUA 1,5L", 1, 0.50m, false), parsed);
     }
 
+    [Theory]
+    [InlineData("\u0666 CAFFE")]          // Arabic-Indic six, as OCR sometimes reads a digit
+    [InlineData("CAFFE \u0661.\u0664\u0660")]
+    [InlineData("CAFFE 3 X \u0661.20")]
+    public void Parse_TreatsNonAsciiDigitsAsText(string name)
+    {
+        var parsed = ItemNameParser.Parse(name, 1.20m);
+
+        Assert.Equal(1, parsed.Quantity);
+        Assert.Equal(1.20m, parsed.UnitPrice);
+    }
+
     [Fact]
     public void Parse_HandlesAMissingName()
     {
