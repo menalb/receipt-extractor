@@ -48,6 +48,7 @@ const routes = [
             path: 'receipt/:receiptId',
             lazy: () => import('@/features/receipt/ReceiptPage').then((m) => ({ Component: m.ReceiptPage })),
           },
+          { path: 'prices', lazy: () => import('@/features/prices/PricesPage').then((m) => ({ Component: m.PricesPage })) },
           {
             path: 'register-receipt',
             lazy: () => import('@/features/receipt/RegisterReceiptPage').then((m) => ({ Component: m.RegisterReceiptPage })),

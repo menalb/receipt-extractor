@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, type ComponentType, type ReactNode } from 'react'
-import { ChevronRight, CircleAlert, Store, TrendingDown, TrendingUp } from 'lucide-react'
+import { ChevronRight, CircleAlert, LineChart, Store, TrendingDown, TrendingUp } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useReceipts } from '@/api/receipts'
 import type { ReceiptSummary } from '@/api/types'
@@ -168,6 +168,19 @@ export function OverviewPage() {
           </Card>
         </>
       )}
+
+      <Link
+        to="/prices"
+        viewTransition
+        className="flex min-h-16 items-center gap-3 rounded-xl border bg-card px-4 py-3 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <LineChart className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Price tracker</span>
+          <span className="block text-sm text-muted-foreground">Follow what an item costs over time</span>
+        </span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
     </div>
   )
 }

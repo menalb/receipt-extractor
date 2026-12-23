@@ -42,3 +42,27 @@ describe('WCAG 2.4.11 focus not obscured', () => {
     expect(css).toMatch(/html:has\(\[data-sticky-search\]\) \{\s*scroll-padding-top: calc\(10rem/)
   })
 })
+
+/** Relative luminance of a `#rrggbb` colour (WCAG 2). */
+function hexLuminance(value: string) {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value.trim())
+  if (!match) throw new Error(`Expected #rrggbb, got "${value}"`)
+  const [r, g, b] = match.slice(1).map((h) => {
+    const c = parseInt(h, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+describe('WCAG 1.4.11 non-text contrast of chart lines', () => {
+  it.each([
+    ['light', light],
+    ['dark', dark],
+  ])('price chart series are at least 3:1 against the page and cards (%s)', (_, theme) => {
+    for (const series of ['series-1', 'series-2', 'series-3', 'series-other']) {
+      for (const surface of ['background', 'card']) {
+        expect(contrast(hexLuminance(theme[series]), luminance(theme[surface])), `${series} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+})

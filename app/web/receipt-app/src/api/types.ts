@@ -56,3 +56,34 @@ export interface ReceiptProcessedMessage {
   userId: string
   receiptId: string
 }
+
+/** Price tracker: one distinct normalised spelling of a receipt line (GET /items/search). */
+export interface ItemSpelling {
+  key: string
+  count: number
+  min_unit_price: number
+  max_unit_price: number
+  last_day: string // yyyy-MM-dd
+}
+
+export interface ItemSearchResponse {
+  spellings: ItemSpelling[]
+}
+
+/** Price tracker: one receipt line with a chosen spelling (GET /items/prices). */
+export interface ItemPriceLine {
+  receipt_id: string
+  day: string // yyyy-MM-dd
+  shop: string | null
+  raw_name: string
+  key: string
+  quantity: number
+  unit_price: number
+  line_price: number
+  /** The unit price couldn't be worked out reliably (e.g. a price in the name that doesn't divide the line price). */
+  ambiguous: boolean
+}
+
+export interface ItemPricesResponse {
+  lines: ItemPriceLine[]
+}
