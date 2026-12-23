@@ -15,7 +15,11 @@ export function normaliseItemName(text: string | null | undefined) {
 /** Stable id of a line, used to remember which excluded points the user included. */
 export const pointId = (line: Pick<ItemPriceLine, 'receipt_id' | 'raw_name'>) => `${line.receipt_id}::${line.raw_name}`
 
-export type ExclusionReason = 'ambiguous' | 'outlier'
+/** `undated`: the receipt has no date, so the line can't be placed in time (and can't be included). */
+export type ExclusionReason = 'ambiguous' | 'outlier' | 'undated'
+
+/** A line whose receipt has a date: the only kind that can be plotted. */
+export type DatedLine = ItemPriceLine & { day: string }
 
 export interface ExcludedLine {
   line: ItemPriceLine
@@ -37,7 +41,8 @@ function median(values: number[]) {
 
 /**
  * Splits the lines into the ones to plot and the ones left out: ambiguous lines and implausible
- * unit prices (vs the median of the same spelling). Lines whose id is in `included` are always kept.
+ * unit prices (vs the median of the same spelling). Lines whose id is in `included` are kept, unless
+ * the receipt has no date.
  */
 export function splitLines(lines: ItemPriceLine[], included: ReadonlySet<string>) {
   const medians = new Map<string, number>()
@@ -46,9 +51,13 @@ export function splitLines(lines: ItemPriceLine[], included: ReadonlySet<string>
     if (prices.length) medians.set(key, median(prices))
   }
 
-  const kept: ItemPriceLine[] = []
+  const kept: DatedLine[] = []
   const excluded: ExcludedLine[] = []
   for (const line of lines) {
+    if (!line.day) {
+      excluded.push({ line, reason: 'undated' })
+      continue
+    }
     const m = medians.get(line.key)
     const reason: ExclusionReason | null = line.ambiguous
       ? 'ambiguous'
@@ -56,7 +65,7 @@ export function splitLines(lines: ItemPriceLine[], included: ReadonlySet<string>
         ? 'outlier'
         : null
     if (reason && !included.has(pointId(line))) excluded.push({ line, reason })
-    else kept.push(line)
+    else kept.push({ ...line, day: line.day })
   }
   return { kept, excluded }
 }
@@ -84,12 +93,12 @@ export const MAX_NAMED_SHOPS = 3
 const cleanShop = (shop: string | null) => shop?.trim().replace(/\s+/g, ' ') || 'Unknown shop'
 
 /** One series per shop (grouped case-insensitively, most lines first), the shops past `limit` folded into "Other". */
-export function shopSeries(lines: ItemPriceLine[], limit = MAX_NAMED_SHOPS): ShopSeries[] {
-  const groups = new Map<string, { spellings: Map<string, number>; lines: ItemPriceLine[] }>()
+export function shopSeries(lines: DatedLine[], limit = MAX_NAMED_SHOPS): ShopSeries[] {
+  const groups = new Map<string, { spellings: Map<string, number>; lines: DatedLine[] }>()
   for (const line of lines) {
     const name = cleanShop(line.shop)
     const id = name.toLocaleLowerCase()
-    const group = groups.get(id) ?? { spellings: new Map<string, number>(), lines: [] as ItemPriceLine[] }
+    const group = groups.get(id) ?? { spellings: new Map<string, number>(), lines: [] as DatedLine[] }
     group.spellings.set(name, (group.spellings.get(name) ?? 0) + 1)
     group.lines.push(line)
     groups.set(id, group)
@@ -99,7 +108,7 @@ export function shopSeries(lines: ItemPriceLine[], limit = MAX_NAMED_SHOPS): Sho
     .map((g) => ({ name: [...g.spellings].sort(([, a], [, b]) => b - a)[0][0], lines: g.lines }))
     .sort((a, b) => b.lines.length - a.lines.length || a.name.localeCompare(b.name))
 
-  const toPoints = (shopLines: { name: string; lines: ItemPriceLine[] }[]) =>
+  const toPoints = (shopLines: { name: string; lines: DatedLine[] }[]) =>
     shopLines
       .flatMap((s) =>
         s.lines.map((l) => ({ t: parseDay(l.day).getTime(), day: l.day, shop: s.name, price: l.unit_price, receiptId: l.receipt_id })),

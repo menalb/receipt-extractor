@@ -37,6 +37,7 @@ const SWATCH: Record<string, string> = {
 const REASONS: Record<ExclusionReason, string> = {
   ambiguous: 'Price per item unclear',
   outlier: 'Far from the usual price',
+  undated: 'No date on the receipt',
 }
 
 export function PricesPage() {
@@ -80,8 +81,9 @@ export function PricesPage() {
     return { kept, excluded, series, steps }
   }, [prices.data, prefs.included])
 
-  const receiptLink = (receiptId: string, day: string) =>
-    isDesktop ? `/receipts?month=${day.slice(0, 7)}&receipt=${receiptId}` : `/receipt/${receiptId}`
+  // The desktop list needs the receipt's month to show it; an undated receipt opens on its own page.
+  const receiptLink = (receiptId: string, day: string | null) =>
+    isDesktop && day ? `/receipts?month=${day.slice(0, 7)}&receipt=${receiptId}` : `/receipt/${receiptId}`
 
   const label = q.trim() || 'this item'
 
@@ -136,8 +138,8 @@ export function PricesPage() {
                         {s.info && (
                           <span id={`spelling-${i}`} className="block text-sm text-muted-foreground">
                             {s.info.count} {s.info.count === 1 ? 'line' : 'lines'} · {formatMoney(s.info.min_unit_price)}
-                            {s.info.max_unit_price !== s.info.min_unit_price && `–${formatMoney(s.info.max_unit_price)}`} · last{' '}
-                            {formatLongDay(s.info.last_day)}
+                            {s.info.max_unit_price !== s.info.min_unit_price && `–${formatMoney(s.info.max_unit_price)}`}
+                            {s.info.last_day && ` · last ${formatLongDay(s.info.last_day)}`}
                           </span>
                         )}
                       </span>
@@ -210,7 +212,7 @@ export function PricesPage() {
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <h2 className="font-semibold">Excluded ({result.excluded.length})</h2>
-                        <p className="text-xs text-muted-foreground">Lines that look like misreads. Include any that are right.</p>
+                        <p className="text-xs text-muted-foreground">Lines that look like misreads, or have no date. Include any that are right.</p>
                       </div>
                       <CollapsibleTrigger asChild>
                         <Button size="sm">{excludedOpen ? 'Hide' : 'Show'}</Button>
@@ -230,14 +232,16 @@ export function PricesPage() {
                               <span className="block text-sm text-muted-foreground">
                                 {REASONS[reason]} ·{' '}
                                 <Link to={receiptLink(line.receipt_id, line.day)} viewTransition className="underline underline-offset-2">
-                                  {formatLongDay(line.day)}
+                                  {line.day ? formatLongDay(line.day) : 'Open receipt'}
                                   {line.shop ? ` at ${line.shop}` : ''}
                                 </Link>
                               </span>
                             </span>
-                            <Button size="sm" onClick={() => prefs.include(pointId(line))}>
-                              Include
-                            </Button>
+                            {reason !== 'undated' && (
+                              <Button size="sm" onClick={() => prefs.include(pointId(line))}>
+                                Include
+                              </Button>
+                            )}
                           </li>
                         ))}
                       </ul>

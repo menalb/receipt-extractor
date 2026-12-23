@@ -113,6 +113,34 @@ describe('PricesPage', () => {
     expect(await screen.findByRole('region', { name: 'Price changes' })).toBeInTheDocument()
   })
 
+  it('lists lines from undated receipts as excluded instead of crashing', async () => {
+    const cappuccino: ItemSpelling = { key: 'CAPPUCCINO', count: 3, min_unit_price: 1.5, max_unit_price: 1.6, last_day: null }
+    server.use(
+      http.get(`${API}/items/search`, () => HttpResponse.json({ spellings: [cappuccino] })),
+      http.get(`${API}/items/prices`, () =>
+        HttpResponse.json({
+          lines: [
+            line('c0', null as unknown as string, 1.5, { key: 'CAPPUCCINO', raw_name: 'CAPPUCCINO', shop: null }),
+            line('c1', '2025-01-10', 1.5, { key: 'CAPPUCCINO', raw_name: 'CAPPUCCINO' }),
+            line('c2', '2025-06-10', 1.6, { key: 'CAPPUCCINO', raw_name: 'CAPPUCCINO' }),
+          ],
+        }),
+      ),
+    )
+    render('/prices?q=capp')
+
+    const checkbox = await screen.findByRole('checkbox', { name: 'CAPPUCCINO' })
+    expect(checkbox).toHaveAccessibleDescription(/^3 lines · €1[.,]50–€1[.,]60$/)
+    await userEvent.click(checkbox)
+
+    expect(await screen.findByRole('heading', { name: 'Excluded (1)' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(screen.getByText(/No date on the receipt/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open receipt' })).toHaveAttribute('href', '/receipt/c0')
+    expect(screen.queryByRole('button', { name: 'Include' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Price changes' })).toHaveTextContent(/1[.,]50.*1[.,]60.*10 Jun 2025/)
+  })
+
   it('shows the most frequent spellings first, the rest on request', async () => {
     const many: ItemSpelling[] = Array.from({ length: 12 }, (_, i) => ({ ...spellings[0], key: `CAFFE ${i}`, count: 12 - i }))
     server.use(http.get(`${API}/items/search`, () => HttpResponse.json({ spellings: many })))

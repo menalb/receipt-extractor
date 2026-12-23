@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemPriceLine } from '@/api/types'
-import { normaliseItemName, pointId, priceSteps, shopSeries, splitLines, type ShopSeries } from './prices'
+import { normaliseItemName, pointId, priceSteps, shopSeries, splitLines, type DatedLine, type ShopSeries } from './prices'
 
-const line = (overrides: Partial<ItemPriceLine> = {}): ItemPriceLine => ({
+const line = (overrides: Partial<DatedLine> = {}): DatedLine => ({
   receipt_id: 'r1',
   day: '2024-01-10',
   shop: 'Bar Uno',
@@ -55,6 +55,15 @@ describe('splitLines', () => {
     const doubled = [line({ receipt_id: 'a', unit_price: 1.3 }), line({ receipt_id: 'b', unit_price: 1.4 }), line({ receipt_id: 'c', unit_price: 2.6 })]
 
     expect(splitLines(doubled, new Set()).excluded.map((e) => e.line.receipt_id)).toEqual(['c'])
+  })
+
+  it('leaves out lines whose receipt has no date, even when included', () => {
+    const undated: ItemPriceLine = { ...line({ receipt_id: 'x' }), day: null }
+
+    const { kept, excluded } = splitLines([line({ receipt_id: 'a' }), undated], new Set([pointId(undated)]))
+
+    expect(kept.map((l) => l.receipt_id)).toEqual(['a'])
+    expect(excluded.map((e) => [e.line.receipt_id, e.reason])).toEqual([['x', 'undated']])
   })
 
   it('keeps lines the user included', () => {

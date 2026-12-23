@@ -63,7 +63,7 @@ export interface ItemSpelling {
   count: number
   min_unit_price: number
   max_unit_price: number
-  last_day: string // yyyy-MM-dd
+  last_day: string | null // yyyy-MM-dd; null when none of its receipts has a date
 }
 
 export interface ItemSearchResponse {
@@ -73,7 +73,7 @@ export interface ItemSearchResponse {
 /** Price tracker: one receipt line with a chosen spelling (GET /items/prices). */
 export interface ItemPriceLine {
   receipt_id: string
-  day: string // yyyy-MM-dd
+  day: string | null // yyyy-MM-dd; null when the receipt has no date (manual entry or unread by Textract)
   shop: string | null
   raw_name: string
   key: string
