@@ -2,8 +2,13 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrendChart } from './TrendChart'
 
-/** jsdom has no layout: report a size so Recharts' ResponsiveContainer draws the chart. */
+/**
+ * jsdom has no layout: report a size so Recharts' ResponsiveContainer draws the chart. Since 3.11.3
+ * it reads the element's clientWidth/clientHeight when the observer fires, so stub both.
+ */
 function withChartSize() {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(176)
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -20,7 +25,10 @@ function withChartSize() {
   )
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('TrendChart', () => {
   it('has an accessible name and description (WCAG 1.1.1, 4.1.2)', async () => {
