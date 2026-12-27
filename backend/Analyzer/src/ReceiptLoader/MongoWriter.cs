@@ -7,6 +7,7 @@ using Amazon.SimpleSystemsManagement.Model;
 
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MongoDB.Driver.Authentication.AWS;
 
 namespace ReceiptLoader
 {
@@ -31,6 +32,14 @@ namespace ReceiptLoader
         // Cached across warm invocations of the same Lambda execution environment, so we only hit
         // SSM / open a Mongo connection once per cold start rather than on every invocation.
         private static Lazy<Task<IMongoDatabase>> _database;
+
+        // Lets the connection string use authMechanism=MONGODB-AWS (sign in to Atlas with the Lambda's
+        // IAM role, no password). Must run once, before any MongoClient is created. Connection
+        // strings with a username and password keep working.
+        static MongoWriter()
+        {
+            MongoClientSettings.Extensions.AddAWSAuthentication();
+        }
 
         public MongoWriter(IAmazonSimpleSystemsManagement ssmClient)
         {

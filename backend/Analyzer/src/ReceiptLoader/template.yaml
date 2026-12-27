@@ -244,6 +244,8 @@ Resources:
       Principal: sns.amazonaws.com
       SourceArn: !Ref SNSReceiptLoader
 
+  # Shared by both functions and registered in Atlas as an AWS IAM database user, so replacing it
+  # (e.g. renaming this logical id) breaks the Mongo sign-in until Atlas is updated.
   TextractAnalyzeRole:
     Type: AWS::IAM::Role
     Properties:
@@ -306,6 +308,9 @@ Resources:
                   - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
 
 Outputs:
+  TextractAnalyzeRoleArn:
+    Description: Register this ARN in Atlas as an AWS IAM (role) database user
+    Value: !GetAtt TextractAnalyzeRole.Arn
   Bucket:
     Value: !Ref Bucket
     Description: Bucket that will invoke the lambda function when new objects are created.
