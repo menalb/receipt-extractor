@@ -3,6 +3,7 @@ using Amazon.SimpleSystemsManagement.Model;
 
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MongoDB.Driver.Authentication.AWS;
 
 namespace notifier;
 
@@ -26,6 +27,14 @@ public class MongoConnectionStore : IConnectionStore
     // Lambda constructs Function (and so this store) once per execution environment, so this
     // fetches the SSM parameter / opens the Mongo client once per cold start, not per invocation.
     private Lazy<Task<IMongoCollection<BsonDocument>>> _collection;
+
+    // Lets the connection string use authMechanism=MONGODB-AWS (sign in to Atlas with the Lambda's
+    // IAM role, no password). Must run once, before any MongoClient is created. Connection strings
+    // with a username and password keep working.
+    static MongoConnectionStore()
+    {
+        MongoClientSettings.Extensions.AddAWSAuthentication();
+    }
 
     public MongoConnectionStore(
         IAmazonSimpleSystemsManagement ssmClient,
