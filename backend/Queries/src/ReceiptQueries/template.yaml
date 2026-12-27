@@ -40,85 +40,75 @@ Globals:
         MONGO_JOBS_COLLECTION_NAME: !Ref MongoJobsCollectionName
 
 Resources:
+  # One role for all the functions: it is registered in Atlas as an AWS IAM database user, so
+  # replacing it (e.g. renaming this logical id) breaks the Mongo sign-in until Atlas is updated.
+  QueriesFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ReadMongoConnectionString
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
   GetReceiptsApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::GetReceipts"
       Description: GET /receipts?from&to
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
   GetReceiptApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::GetReceipt"
       Description: GET /receipts/receipt/{receiptid}
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
   DeleteReceiptApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::DeleteReceipt"
       Description: DELETE /receipts/receipt/{receiptid}
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
   GetJobsApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::GetJobs"
       Description: GET /jobs
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
   SearchItemsApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::SearchItems"
       Description: GET /items/search?q= (price tracker)
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
   GetItemPricesApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: "ReceiptQueries::ReceiptQueries.Functions::GetItemPrices"
       Description: GET /items/prices?key= (price tracker)
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt QueriesFunctionRole.Arn
 
 Outputs:
+  QueriesFunctionRoleArn:
+    Description: Register this ARN in Atlas as an AWS IAM (role) database user
+    Value: !GetAtt QueriesFunctionRole.Arn
   GetReceiptsApiFunctionArn:
     Value: !GetAtt GetReceiptsApiFunction.Arn
   GetReceiptApiFunctionArn:

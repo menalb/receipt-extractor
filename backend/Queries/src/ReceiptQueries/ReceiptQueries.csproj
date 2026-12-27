@@ -12,5 +12,6 @@
     <PackageReference Include="Amazon.Lambda.APIGatewayEvents" Version="2.7.0" />
     <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="3.7.301" />
     <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageReference Include="MongoDB.Driver.Authentication.AWS" Version="3.14.1" />
   </ItemGroup>
 </Project>
