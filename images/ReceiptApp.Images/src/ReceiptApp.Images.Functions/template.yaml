@@ -69,6 +69,8 @@ Resources:
             Method: get
             ApiId: !Ref MyApi
 
+  # SAM generates this function's role (ReceiptGetApiFunctionRole). It is registered in Atlas as an
+  # AWS IAM database user, so renaming this function breaks the Mongo sign-in until Atlas is updated.
   ReceiptGetApiFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -121,6 +123,9 @@ Resources:
               - "*"
 
 Outputs:
+  ReceiptGetApiFunctionRoleArn:
+    Description: Register this ARN in Atlas as an AWS IAM (role) database user
+    Value: !GetAtt ReceiptGetApiFunctionRole.Arn
   APIendpoint:
     Description: "HTTP API endpoint URL"
     Value: !Sub "https://${MyApi}.execute-api.${AWS::Region}.amazonaws.com"

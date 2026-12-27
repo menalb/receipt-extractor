@@ -6,6 +6,7 @@ using Amazon.SimpleSystemsManagement.Model;
 
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MongoDB.Driver.Authentication.AWS;
 
 namespace ReceiptApp.Images.Functions;
 
@@ -33,6 +34,14 @@ public class MongoReceiptImageStore : IReceiptImageStore
     // Lambda builds Functions (and so this store) once per execution environment: the SSM fetch
     // and Mongo client happen once per cold start. A failed attempt isn't cached.
     private Lazy<Task<IMongoCollection<BsonDocument>>> _receipts;
+
+    // Lets the connection string use authMechanism=MONGODB-AWS (sign in to Atlas with the Lambda's
+    // IAM role, no password). Must run once, before any MongoClient is created. Connection strings
+    // with a username and password keep working.
+    static MongoReceiptImageStore()
+    {
+        MongoClientSettings.Extensions.AddAWSAuthentication();
+    }
 
     public MongoReceiptImageStore(
         IAmazonSimpleSystemsManagement ssmClient,
