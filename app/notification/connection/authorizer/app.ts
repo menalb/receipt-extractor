@@ -12,11 +12,20 @@ const requireEnv = (name: string): string => {
     return value;
 };
 
+// Comma-separated: every web app that opens the socket signs in with its own Cognito app client.
+const clientIds = requireEnv('APP_CLIENT_IDS')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+if (clientIds.length === 0) {
+    throw new Error('APP_CLIENT_IDS contains no client id');
+}
+
 // Created once per execution environment so the JWKS it downloads is cached across invocations.
 const verifier = CognitoJwtVerifier.create({
     userPoolId: requireEnv('USER_POOL_ID'),
     tokenUse: 'id',
-    clientId: requireEnv('APP_CLIENT_ID'),
+    clientId: clientIds,
 });
 
 export const lambdaHandler: APIGatewayRequestAuthorizerHandler = async (event) => {

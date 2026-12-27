@@ -7,9 +7,9 @@ Parameters:
   UserPoolId:
     Type: String
     Description: Authorizer UserPoolId
-  AppClientId:
+  AppClientIds:
     Type: String
-    Description: Authorizer AppClientId
+    Description: Comma-separated Cognito app client ids whose id_tokens may open the WebSocket (one per web app)
   MongoConnectionStringParameterName:
     Type: String
     Description: >
@@ -59,7 +59,7 @@ Resources:
       Environment:
         Variables:
           USER_POOL_ID: !Ref UserPoolId
-          APP_CLIENT_ID: !Ref AppClientId
+          APP_CLIENT_IDS: !Ref AppClientIds
     Metadata: # Manage esbuild properties
         BuildMethod: esbuild
         BuildProperties:
@@ -84,7 +84,7 @@ Resources:
     Properties:
       ApiId: !Ref ReceiptExtractorWebSocket
       RouteKey: $connect
-      AuthorizationType: NONE
+      AuthorizationType: CUSTOM
       OperationName: ConnectRoute
       AuthorizerId: !Ref Auth
       Target: !Join
@@ -134,6 +134,29 @@ Resources:
       Description: Prod Stage
       DeploymentId: !Ref Deployment
       ApiId: !Ref ReceiptExtractorWebSocket
+  # One role for OnConnect and OnDisconnect: it is registered in Atlas as an AWS IAM database user, so
+  # replacing it (e.g. renaming this logical id) breaks the Mongo sign-in until Atlas is updated.
+  ConnectionsFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ReadMongoConnectionString
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
   OnConnectFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -146,13 +169,7 @@ Resources:
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_COLLECTION_NAME: !Ref MongoConnectionsCollectionName
-      Policies:
-      - Statement:
-        - Effect: Allow
-          Action:
-          - ssm:GetParameter
-          Resource:
-          - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt ConnectionsFunctionRole.Arn
   OnConnectPermission:
     Type: AWS::Lambda::Permission
     DependsOn:
@@ -173,13 +190,7 @@ Resources:
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_COLLECTION_NAME: !Ref MongoConnectionsCollectionName
-      Policies:
-      - Statement:
-        - Effect: Allow
-          Action:
-          - ssm:GetParameter
-          Resource:
-          - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt ConnectionsFunctionRole.Arn
   OnDisconnectPermission:
     Type: AWS::Lambda::Permission
     DependsOn:
@@ -190,6 +201,10 @@ Resources:
       Principal: apigateway.amazonaws.com
 
 Outputs:
+  ConnectionsFunctionRoleArn:
+    Description: Register this ARN in Atlas as an AWS IAM (role) database user
+    Value: !GetAtt ConnectionsFunctionRole.Arn
+
   OnConnectFunctionArn:
     Description: "OnConnect function ARN"
     Value: !GetAtt OnConnectFunction.Arn

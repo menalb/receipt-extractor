@@ -6,10 +6,12 @@ jest.mock('aws-jwt-verify', () => ({
 }));
 
 process.env.USER_POOL_ID = 'eu-west-1_test';
-process.env.APP_CLIENT_ID = 'client-id';
+process.env.APP_CLIENT_IDS = 'react-client, blazor-client';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { lambdaHandler } = require('../app');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const verifierOptions = require('aws-jwt-verify').CognitoJwtVerifier.create.mock.calls[0][0];
 
 const methodArn = 'arn:aws:execute-api:eu-west-1:123456789012:api/prod/$connect';
 
@@ -41,6 +43,26 @@ describe('WebSocket authorizer', () => {
         expect(result.policyDocument.Statement).toEqual([
             { Action: 'execute-api:Invoke', Effect: 'Allow', Resource: methodArn },
         ]);
+    });
+
+    it('accepts id tokens of every configured app client, and only id tokens', () => {
+        expect(verifierOptions).toEqual({
+            userPoolId: 'eu-west-1_test',
+            tokenUse: 'id',
+            clientId: ['react-client', 'blazor-client'],
+        });
+    });
+
+    it.each(['', ' , '])('refuses to start without any client id (%p)', (value) => {
+        const previous = process.env.APP_CLIENT_IDS;
+        process.env.APP_CLIENT_IDS = value;
+        try {
+            jest.isolateModules(() => {
+                expect(() => require('../app')).toThrow('APP_CLIENT_IDS');
+            });
+        } finally {
+            process.env.APP_CLIENT_IDS = previous;
+        }
     });
 
     it('denies an invalid token', async () => {
