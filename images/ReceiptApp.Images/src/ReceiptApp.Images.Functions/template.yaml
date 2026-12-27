@@ -16,7 +16,7 @@ Parameters:
     Description: >
       Name (path) of the SSM SecureString parameter holding the MongoDB Atlas connection string.
       Not the secret itself - the actual value is set out-of-band via Parameter Store, never committed here.
-    Default: /receipt-extractor/mongo/connection-string
+    Default: /receipt-extractor/mongo/connection-string-iam
   MongoDatabaseName:
     Type: String
     Description: MongoDB Atlas database name
