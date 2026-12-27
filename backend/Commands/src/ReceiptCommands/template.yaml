@@ -27,7 +27,29 @@ Parameters:
 #       AllowCredentials: true
 
 Resources:
-  
+  # One role for both functions: it is registered in Atlas as an AWS IAM database user, so
+  # replacing it (e.g. renaming this logical id) breaks the Mongo sign-in until Atlas is updated.
+  CommandsFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ReadMongoConnectionString
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+
   ReceiptUpdateApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -51,13 +73,7 @@ Resources:
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt CommandsFunctionRole.Arn
 
       Events:
         UpdateReceipt:
@@ -80,13 +96,7 @@ Resources:
           MONGO_CONNECTION_STRING_PARAM: !Ref MongoConnectionStringParameterName
           MONGO_DATABASE_NAME: !Ref MongoDatabaseName
           MONGO_RECEIPTS_COLLECTION_NAME: !Ref MongoReceiptsCollectionName
-      Policies:
-        - Statement:
-          - Effect: Allow
-            Action:
-            - ssm:GetParameter
-            Resource:
-            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MongoConnectionStringParameterName}
+      Role: !GetAtt CommandsFunctionRole.Arn
 
       Events:
         RegisterReceipt:
@@ -97,6 +107,9 @@ Resources:
             RestApiId: !Ref ReceiptUpdateApi
 
 Outputs:
+  CommandsFunctionRoleArn:
+    Description: Register this ARN in Atlas as an AWS IAM (role) database user
+    Value: !GetAtt CommandsFunctionRole.Arn
   ReceiptCommandApi:
     Description: "API Gateway endpoint URL for Prod stage for function"
     Value: !Sub "https://${ReceiptUpdateApiFunction}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
